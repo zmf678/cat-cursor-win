@@ -1,0 +1,16 @@
+# Build outputs
+CatCursorWin.exe
+CatCursorWin.ico
+release/
+*.log
+*.pdb
+
+# Local temporary previews (kept canonical copies under docs/)
+/preview.png
+/settings_preview.png
+
+# Editor / OS junk
+.vs/
+.vscode/
+Thumbs.db
+Desktop.ini

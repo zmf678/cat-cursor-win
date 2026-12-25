@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 2.2.0)'
+        required: true
+        default: '2.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-sign-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".TrimStart('v')
+            $tag = "v$v"
+          } else {
+            $tag = "${{ github.ref_name }}"
+            $v = $tag.TrimStart('v')
+          }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Build unsigned executable
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Upload unsigned artifact for SignPath provenance
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatCursorWin-unsigned
+          path: CatCursorWin.exe
+          retention-days: 7
+
+      - name: Submit signing request to SignPath
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ secrets.SIGNPATH_ORG_ID }}'
+          project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG || ''cat-cursor-win'' }}'
+          signing-policy-slug: '${{ vars.SIGNPATH_POLICY_SLUG || ''release-signing'' }}'
+          github-artifact-id: '${{ steps.upload-unsigned.outputs.artifact-id }}'
+          wait-for-completion: true
+          output-artifact-directory: './signed-output'
+
+      - name: Package portable zip and SHA256
+        shell: pwsh
+        run: |
+          $signedExe = Join-Path (Get-Location) 'signed-output\CatCursorWin.exe'
+          if (Test-Path $signedExe) {
+            Write-Host "Packaging SignPath-signed executable..."
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1 -Version "${{ steps.ver.outputs.version }}" -SignedExePath $signedExe -SkipBuild
+          } else {
+            Write-Host "Packaging unsigned executable (SIGNPATH_ENABLED is not true)..."
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipBuild
+          }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Cat Cursor Win ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release/CatCursorWin-v${{ steps.ver.outputs.version }}-win.zip
+            release/CatCursorWin-v${{ steps.ver.outputs.version }}-win/CatCursorWin.exe
+            release/SHA256.txt

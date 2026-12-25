@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build executable
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Run pose preview and center-hover regression test
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path .\CatCursorWin.exe
+          $p = Start-Process -FilePath $exe -ArgumentList "--render-preview", ".\ci-preview.png" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path .\ci-preview.png)) {
+            throw "Preview render failed (ExitCode=$($p.ExitCode))"
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -Command '
+            $bytes = [System.IO.File]::ReadAllBytes("CatCursorWin.exe")
+            $asm = [System.Reflection.Assembly]::Load($bytes)
+            $cat = [Activator]::CreateInstance($asm.GetType("CatCursorWin.CatState"))
+            $snap = [Activator]::CreateInstance($asm.GetType("CatCursorWin.MouseSnapshot"))
+            $cat.InitializeAt(500, 500)
+            $snap.CursorX = $cat.X
+            $snap.CursorY = $cat.Y
+            $flips = 0
+            $lastF = $cat.Facing
+            for ($i = 0; $i -lt 120; $i++) {
+              $cat.Update(0.016, $snap)
+              if ($cat.Facing -ne $lastF) { $flips++; $lastF = $cat.Facing }
+            }
+            if ($flips -ne 0) { throw "Center hover jitter detected: flips=$flips" }
+            Write-Host "CI regression check passed: flips=0"
+          '
+
+      - name: Upload CI build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatCursorWin-ci
+          path: |
+            CatCursorWin.exe
+            ci-preview.png
+          retention-days: 14

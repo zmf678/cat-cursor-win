@@ -105,6 +105,10 @@ foreach ($data in $pngs) {
 }
 $bw.Dispose(); $fs.Dispose()
 
+$LaughFile = Join-Path $Root 'assets\FrogLaugh.wav'
+$Views = Join-Path $Root "assets\FrogViews.png"
+$PoseFile = Join-Path $Root "assets\FrogPoses.png"
+$FrameFile = Join-Path $Root "assets\FrogLaugh.png"
 $Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' | ForEach-Object { $_.FullName }
 
 & $Csc `
@@ -113,8 +117,12 @@ $Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' | ForEach-Object { $_.Full
     /optimize+ `
     /platform:anycpu `
     /codepage:65001 /utf8output `
+    "/resource:$LaughFile,CatCursorWin.FrogLaugh.wav" `
     /win32icon:$IcoPath `
     /out:$OutExe `
+    "/resource:$Views,CatCursorWin.FrogViews.png" `
+    "/resource:$PoseFile,CatCursorWin.FrogPoses.png" `
+    "/resource:$FrameFile,CatCursorWin.FrogLaugh.png" `
     /reference:System.dll `
     /reference:System.Drawing.dll `
     /reference:System.Windows.Forms.dll `

@@ -1,8 +1,8 @@
 # Cat Cursor Win
 
-A lightweight (~118 KB), zero-dependency, 120 FPS procedural 2.5D skeletal cat cursor companion for Windows.
+A lightweight (~4.3 MB), zero-dependency, 120 FPS procedural 2.5D skeletal cat cursor companion for Windows.
 
-一款超轻量（约 118 KB）、零外部依赖、120fps 丝滑渲染的 Windows 桌面 2.5D 骨骼互动猫猫光标伴侣。
+一款超轻量（约 4.3 MB）、零外部依赖、120fps 丝滑渲染的 Windows 桌面 2.5D 骨骼互动猫猫光标伴侣。
 
 ![Cat Cursor Win Pose Preview](docs/preview.png)
 
@@ -19,9 +19,15 @@ A lightweight (~118 KB), zero-dependency, 120 FPS procedural 2.5D skeletal cat c
   - **Load**: Detects Windows busy/wait cursors and turns the cat's eyes into spinning golden loading arcs.
   - **Shake Gently / Shake Hard**: Wobbly shimmy on gentle shake; upside-down dazed flop on hard shake.
   - **Rest / Sleep**: Smooth progression `Idle → Sit → Lie down → Sleep (z)` and wake-up stretch.
-- **System Tray Quick-Settings Panel**: Left-click the tray cat icon to switch **Black / Orange / Doro**, **Follow / Sticky mode**, **Size (0.75x / 1.0x / 1.35x)**, **Mute**, **Show Bones**, **Auto-Start**, and test any animation.
+- **System Tray Quick-Settings Panel**: Left-click the tray cat icon to switch **Black / Orange / Doro / 奶蛙**, **Follow / Sticky mode**, **Size (0.75x / 1.0x / 1.35x)**, **Mute**, **Show Bones**, **Auto-Start**, and test any animation.
 
 ![Quick Settings Popup](docs/settings_preview.png)
+
+## 奶蛙 · 捧腹大笑
+
+进入托盘面板选择「奶蛙」。静止约 3.8 秒会开始捧腹大笑，移动鼠标可打断自动表演。一次待机只触发一次，两次自动触发至少相隔 45 秒。要立即重播，点击「动作试玩」中的「大笑」。面板上的「笑声」沿用原来的声音开关，关闭后保留动作。
+
+左键马步出掌，右键定格比耶，中键跳起吐舌。角色使用提供的六张参考图制作，笑声及待机帧来自[奶龙捧腹大笑原版](https://www.bilibili.com/video/BV1auFZzaE4W/)，裁切区域作了补绘。程序运行时离线读取内置资源。第三方角色、图像及音视频素材不在源码 MIT 许可范围内。
 
 ## Doro · 粉色玫瑰
 

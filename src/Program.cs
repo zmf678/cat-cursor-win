@@ -49,7 +49,7 @@ namespace CatCursorWin
         private static void RenderPreviewSheet(string outputPath)
         {
             const int cols = 6;
-            const int rows = 4;
+            const int rows = 5;
             const int cellW = 152;
             const int cellH = 148;
             int width = cols * cellW + 40;
@@ -59,13 +59,15 @@ namespace CatCursorWin
             {
                 CatAction.Walk, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Drag, CatAction.Load,
                 CatAction.Scroll, CatAction.Meow, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Walk,
-                CatAction.Idle, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Sit, CatAction.Sleep
+                CatAction.Idle, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Sit, CatAction.Sleep,
+                CatAction.Idle, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Sit, CatAction.Laugh
             };
             string[] labels = new string[]
             {
                 "Move", "Left click", "Right click", "Middle click", "Drag", "Load",
                 "Scroll", "Volume / Meow", "Shake gently", "Shake hard", "Rest", "Orange cat",
-                "Doro", "Doro paw", "Doro heart", "Doro jump", "Mandarin", "Doro nap"
+                "Doro", "Doro paw", "Doro heart", "Doro jump", "Mandarin", "Doro nap",
+                "Milk frog", "Kung fu", "Double V", "Bunny ears", "Thinking", "Belly laugh"
             };
 
             // Row 3: 360-degree tricky angles (including S, SSW, SSE, SW, SE, N) + Show bones
@@ -86,7 +88,7 @@ namespace CatCursorWin
                 using (Font labelFont = new Font("Segoe UI", 9.0f, FontStyle.Regular))
                 using (SolidBrush ink = new SolidBrush(Color.FromArgb(255, 42, 44, 52)))
                 {
-                    g.DrawString("Cat Cursor Win v2.4  /  Cats & Doro", titleFont, ink, 22f, 18f);
+                    g.DrawString("Cat Cursor Win v2.5  /  Cats, Doro & Milk Frog", titleFont, ink, 22f, 18f);
 
                     StringFormat sf = new StringFormat();
                     sf.Alignment = StringAlignment.Center;
@@ -109,7 +111,7 @@ namespace CatCursorWin
                         }
 
                         CatState s = new CatState();
-                        s.Coat = i >= 12 ? CatCoat.Doro : (i == 11) ? CatCoat.Orange : CatCoat.Black;
+                        s.Coat = i >= 18 ? CatCoat.Frog : i >= 12 ? CatCoat.Doro : (i == 11) ? CatCoat.Orange : CatCoat.Black;
                         s.Scale = 1.0f;
                         s.Facing = i >= 11 ? -1.0f : 1.0f;
                         s.ClickSide = s.Facing;
@@ -117,7 +119,7 @@ namespace CatCursorWin
                         s.SpeedBlend = (i == 0 || i == 11) ? 0.85f : 0f;
                         s.RunBlend = 0f;
                         s.Action = actions[i];
-                        s.ActionTime = i >= 12 ? 0.65f : 0.22f;
+                        s.ActionTime = i == 23 ? 0.24f : i >= 12 ? 0.65f : 0.22f;
                         s.ClickProgress = 0.41f;
                         s.ScrollCurl = 1.0f;
                         s.RollVel = 16.0f;

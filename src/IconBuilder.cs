@@ -66,6 +66,15 @@ namespace CatCursorWin
                 float s = size / 32f;
                 g.ScaleTransform(s, s);
 
+                if (coat == CatCoat.Frog)
+                {
+                    FrogRenderer.DrawIcon(g);
+                    using (MemoryStream icon = new MemoryStream())
+                    {
+                        bmp.Save(icon, ImageFormat.Png);
+                        return icon.ToArray();
+                    }
+                }
                 if (coat == CatCoat.Doro)
                 {
                     g.TranslateTransform(15, 16);

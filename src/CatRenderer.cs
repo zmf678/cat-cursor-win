@@ -10,6 +10,7 @@ namespace CatCursorWin
     internal sealed partial class CatRenderer : IDisposable
     {
         public const int CanvasSize = 220;
+        private FrogRenderer _frog;
         private const float StickerStroke = 2.8f;
 
         // Refined minimalist palette
@@ -100,6 +101,12 @@ namespace CatCursorWin
 
                 DrawSoftGroundShadow(g, state);
 
+                if (state.Coat == CatCoat.Frog)
+                {
+                    if (_frog == null) _frog = new FrogRenderer();
+                    _frog.Draw(g, state);
+                    return;
+                }
                 if (state.Coat == CatCoat.Doro)
                 {
                     DrawDoro(g, state);
@@ -196,7 +203,7 @@ namespace CatCursorWin
                 w = 34f - curl * 6f - rollHop * 0.8f;
                 h = 8.5f - rollHop * 0.25f;
             }
-            else if (state.IsClicking)
+            else if (state.IsClicking && !(state.Coat == CatCoat.Frog && state.Action == CatAction.RightClick))
             {
                 float air = state.Action == CatAction.MiddleClick ? JumpArc(state.ClickProgress) : 0f;
                 w = (state.Action == CatAction.LeftClick ? 51f : 37f) - air * 14f;
@@ -1257,6 +1264,7 @@ namespace CatCursorWin
 
         public void Dispose()
         {
+            if (_frog != null) _frog.Dispose();
             _whiteStickerPen.Dispose();
             _blackBrush.Dispose();
             _orangeBrush.Dispose();

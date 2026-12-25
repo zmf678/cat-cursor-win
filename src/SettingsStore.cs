@@ -31,7 +31,8 @@ namespace CatCursorWin
                     string val = raw.Substring(idx + 1).Trim();
                     if (key == "Coat")
                     {
-                        state.Coat = string.Equals(val, "Doro", StringComparison.OrdinalIgnoreCase) ? CatCoat.Doro :
+                        state.Coat = string.Equals(val, "Frog", StringComparison.OrdinalIgnoreCase) ? CatCoat.Frog :
+                            string.Equals(val, "Doro", StringComparison.OrdinalIgnoreCase) ? CatCoat.Doro :
                             string.Equals(val, "Orange", StringComparison.OrdinalIgnoreCase) ? CatCoat.Orange : CatCoat.Black;
                     }
                     else if (key == "Mode")

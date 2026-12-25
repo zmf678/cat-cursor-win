@@ -17,6 +17,8 @@ namespace CatCursorWin
         private readonly CatRenderer _renderer = new CatRenderer();
         private float _scale;
         private bool _autoStart;
+        private readonly CatState _state;
+        private Tile _sound, _voiceDemo;
         private enum Kind { Skin, Segment, Switch, Action, Check, Exit, Close }
 
         public SettingsPopupForm(CatState state, Func<bool> getVisible, Func<bool> getDebugHud,
@@ -24,6 +26,7 @@ namespace CatCursorWin
             Action onToggleSound, Action onToggleVisible, Action onToggleBones,
             Action onToggleHud, Action onToggleAutoStart, Action<CatAction> onDemo, Action onExit)
         {
+            _state = state;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
@@ -34,11 +37,11 @@ namespace CatCursorWin
             AccessibleName = "Cat Cursor Win 快捷设置";
 
             Add(Kind.Close, "收起面板", 306, 11, 30, 30, Hide);
-            string[] coats = { "黑猫", "橘猫", "Doro" };
+            string[] coats = { "黑猫", "橘猫", "Doro", "奶蛙" };
             for (int i = 0; i < coats.Length; i++)
             {
                 CatCoat coat = (CatCoat)i;
-                Add(Kind.Skin, coats[i], 18 + i * 108, 53, 100, 84,
+                Add(Kind.Skin, coats[i], 18 + i * 80, 53, 76, 84,
                     delegate { onCoat(coat); }, delegate { return state.Coat == coat; }, i);
             }
             Add(Kind.Segment, "陪伴追随", 113, 156, 109, 30,
@@ -55,7 +58,7 @@ namespace CatCursorWin
             }
 
             Add(Kind.Switch, "显示角色", 18, 245, 100, 32, onToggleVisible, getVisible);
-            Add(Kind.Switch, "喵声", 134, 245, 77, 32, onToggleSound, delegate { return state.SoundEnabled; });
+            _sound = Add(Kind.Switch, "喵声", 134, 245, 77, 32, onToggleSound, delegate { return state.SoundEnabled; });
             Add(Kind.Switch, "开机自启", 230, 245, 104, 32, onToggleAutoStart, delegate { return _autoStart; });
 
             string[] names = { "左键", "右键", "中键", "滚轮", "拖拽", "加载", "轻晃", "猛晃", "睡觉", "喵声" };
@@ -64,8 +67,9 @@ namespace CatCursorWin
             for (int i = 0; i < actions.Length; i++)
             {
                 CatAction action = actions[i];
-                Add(Kind.Action, names[i], 18 + (i % 5) * 64, 319 + (i / 5) * 47, 60, 42,
+                Tile demo = Add(Kind.Action, names[i], 18 + (i % 5) * 64, 319 + (i / 5) * 47, 60, 42,
                     delegate { onDemo(action); }, null, i);
+                if (action == CatAction.Meow) _voiceDemo = demo;
             }
             Add(Kind.Check, "显示骨骼", 18, 426, 92, 30, onToggleBones, delegate { return state.ShowBones; });
             Add(Kind.Check, "调试 HUD", 118, 426, 100, 30, onToggleHud, getDebugHud);
@@ -76,12 +80,13 @@ namespace CatCursorWin
             Deactivate += delegate { if (Visible) Hide(); };
         }
 
-        private void Add(Kind kind, string label, int x, int y, int w, int h, Action action,
+        private Tile Add(Kind kind, string label, int x, int y, int w, int h, Action action,
             Func<bool> selected = null, int index = 0)
         {
             Tile button = new Tile(this, kind, label, new Rectangle(x, y, w, h), selected, index);
             button.Click += delegate { action(); };
             Controls.Add(button);
+            return button;
         }
 
         private void LayoutAt(Point cursor)
@@ -207,8 +212,8 @@ namespace CatCursorWin
                 if (kind == Kind.Skin)
                 {
                     _pose = new CatState { Coat = (CatCoat)index, Facing = -1, HeadingRad = 2.72f,
-                        Action = _index == 2 ? CatAction.Idle : CatAction.Sit, TotalTime = 1, ActionTime = 1 };
-                    _pose.Scale = _index == 2 ? 0.90f : 0.78f;
+                        Action = _index >= 2 ? CatAction.Idle : CatAction.Sit, TotalTime = 1, ActionTime = 1 };
+                    _pose.Scale = _index == 3 ? 0.61f : _index == 2 ? 0.78f : 0.76f;
                     _pose.Rig.BuildLocomotionPose(_pose.HeadingRad, 0, 0, 0, 1, 1, 1);
                 }
                 LogicalBounds = bounds;
@@ -247,7 +252,7 @@ namespace CatCursorWin
                 {
                     Box(g, active ? Rose : _hot ? Track : Color.FromArgb(251,250,253), 1, 1, w-2, h-2, 12,
                         active ? Accent : Line, active ? 1.5f : 1f);
-                    _panel._renderer.RenderAt(g, _index == 2 ? 56 : 46, 51, _pose);
+                    _panel._renderer.RenderAt(g, _index == 2 ? 42 : _index == 3 ? 37 : 34, 52, _pose);
                     Caption(g, Text, text, 12.5f, 0, 58, w, 22, true);
                     if (active)
                     {
@@ -272,7 +277,7 @@ namespace CatCursorWin
                     Box(g, surface, 0, 0, w, h, 8);
                     GraphicsState save = g.Save();
                     g.TranslateTransform(w/2, 12);
-                    ActionGlyph(g, _index, _hot ? Accent : Muted);
+                    ActionGlyph(g, _index == 9 && _panel._state.Coat == CatCoat.Frog ? 10 : _index, _hot ? Accent : Muted);
                     g.Restore(save);
                     Caption(g, Text, text, 11.5f, 0, 19, w, 21);
                 }
@@ -364,6 +369,13 @@ namespace CatCursorWin
                     g.DrawLines(p, new Point[] { new Point(-8,0), new Point(-5,0), new Point(-3,-height),
                         new Point(0,height), new Point(3,-height), new Point(5,0), new Point(8,0) });
                 }
+                else if (i == 10)
+                {
+                    g.DrawEllipse(p, -7,-7,14,14);
+                    g.DrawArc(p, -4,-3,3,3,195,150);
+                    g.DrawArc(p, 1,-3,3,3,195,150);
+                    g.FillPie(b,-4,-3,8,8,0,180);
+                }
                 else if (i == 8)
                 {
                     g.DrawArc(p, -6, -6, 12, 12, 10, 250);
@@ -392,6 +404,10 @@ namespace CatCursorWin
         public void RefreshUi()
         {
             _autoStart = SettingsStore.IsAutoStartEnabled();
+            bool frog = _state.Coat == CatCoat.Frog;
+            _sound.Text = _sound.AccessibleName = frog ? "笑声" : "喵声";
+            _voiceDemo.Text = frog ? "大笑" : "喵声";
+            _voiceDemo.AccessibleName = "试玩" + _voiceDemo.Text;
             Invalidate(true);
         }
 

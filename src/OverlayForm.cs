@@ -12,6 +12,7 @@ namespace CatCursorWin
         private readonly CatState _state = new CatState();
         private readonly CatRenderer _renderer = new CatRenderer();
         private readonly MeowSynth _meow = new MeowSynth();
+        private readonly FrogLaughAudio _laugh = new FrogLaughAudio();
         private readonly LayeredSurface _surface;
 
         // High-precision 90-120fps frame pacing using winmm 1ms timer + Application.Idle loop
@@ -32,7 +33,8 @@ namespace CatCursorWin
 
         private ToolStripMenuItem _miBlack;
         private ToolStripMenuItem _miOrange;
-        private ToolStripMenuItem _miDoro;
+        private ToolStripMenuItem _miDoro, _miFrog, _miVoiceDemo;
+        private ToolStripMenuItem _miLeftDemo, _miRightDemo, _miMiddleDemo, _miDragDemo;
         private ToolStripMenuItem _miCompanion;
         private ToolStripMenuItem _miSticky;
         private ToolStripMenuItem _miScaleSmall;
@@ -149,8 +151,8 @@ namespace CatCursorWin
 
             _trayIcon.ShowBalloonTip(
                 2200,
-                "Cat Cursor Win v2.4 已启动",
-                "单击托盘猫猫图标或再次运行程序，打开快捷设置和动作试玩。",
+                "Cat Cursor Win v2.5 已启动",
+                "单击托盘角色图标或再次运行程序，打开快捷设置和动作试玩。",
                 ToolTipIcon.None);
         }
 
@@ -250,7 +252,8 @@ namespace CatCursorWin
         {
             try
             {
-                float dt = (float)(now - _lastTickSec);
+                double frameElapsed = now - _lastTickSec;
+                float dt = (float)frameElapsed;
                 _lastTickSec = now;
                 if (dt <= 0f) dt = 0.0083f;
                 if (dt > 0.05f) dt = 0.05f;
@@ -274,7 +277,16 @@ namespace CatCursorWin
                 }
 
                 MouseSnapshot snap = _mouse.Sample(dt);
-                _state.Update(dt, snap);
+                bool overPanel = _settingsPopup.Visible &&
+                    _settingsPopup.ContainsScreenPoint(new Point((int)snap.CursorX, (int)snap.CursorY));
+                // A button release can start a demo before this frame sees its mouse-down.
+                if (overPanel)
+                {
+                    snap.LeftClicked = snap.RightClicked = snap.MiddleClicked = false;
+                    snap.ShakeHard = snap.ShakeGentle = snap.IsDragging = false;
+                }
+                _state.Update(_state.Action == CatAction.Laugh ? (float)frameElapsed : dt, snap);
+                _laugh.Sync(_state, _catVisible);
                 _renderer.Render(_surface.Bitmap, _state);
 
                 if (_debugHud)
@@ -296,7 +308,7 @@ namespace CatCursorWin
                 int winX = (int)Math.Round(_state.X - CatRenderer.CanvasSize * 0.5f);
                 int winY = (int)Math.Round(_state.Y - CatRenderer.CanvasSize * 0.70f);
                 // Keep the companion beside the panel instead of obscuring the controls.
-                if (_settingsPopup.Visible && _settingsPopup.ContainsScreenPoint(new Point((int)snap.CursorX, (int)snap.CursorY)))
+                if (overPanel)
                 {
                     Rectangle panel = _settingsPopup.Bounds;
                     Rectangle area = Screen.FromRectangle(panel).WorkingArea;
@@ -326,7 +338,7 @@ namespace CatCursorWin
 
         private void HandleMeowRequested()
         {
-            if (_state.SoundEnabled && _catVisible)
+            if (_state.SoundEnabled && _catVisible && _state.Coat != CatCoat.Frog)
             {
                 _meow.Play();
             }
@@ -348,6 +360,8 @@ namespace CatCursorWin
             menu.Items.Add(_miBlack);
             menu.Items.Add(_miOrange);
             menu.Items.Add(_miDoro);
+            _miFrog = new ToolStripMenuItem("奶蛙 · 捧腹大笑", null, delegate { SetCoat(CatCoat.Frog); });
+            menu.Items.Add(_miFrog);
             menu.Items.Add(new ToolStripSeparator());
 
             _miCompanion = new ToolStripMenuItem("陪伴追随模式（推荐）", null, delegate { SetMode(FollowMode.Companion); });
@@ -366,16 +380,21 @@ namespace CatCursorWin
             menu.Items.Add(miSize);
 
             ToolStripMenuItem miDemo = new ToolStripMenuItem("互动动作演示");
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("左键扑拍 (Left click)", null, delegate { Demo(CatAction.LeftClick); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("右键爱心招手 (Right click)", null, delegate { Demo(CatAction.RightClick); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("中键星星跳 (Middle click)", null, delegate { Demo(CatAction.MiddleClick); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("拖拽扑抓 (Drag)", null, delegate { Demo(CatAction.Drag); }));
+            _miLeftDemo = new ToolStripMenuItem("", null, delegate { Demo(CatAction.LeftClick); });
+            miDemo.DropDownItems.Add(_miLeftDemo);
+            _miRightDemo = new ToolStripMenuItem("", null, delegate { Demo(CatAction.RightClick); });
+            miDemo.DropDownItems.Add(_miRightDemo);
+            _miMiddleDemo = new ToolStripMenuItem("", null, delegate { Demo(CatAction.MiddleClick); });
+            miDemo.DropDownItems.Add(_miMiddleDemo);
+            _miDragDemo = new ToolStripMenuItem("", null, delegate { Demo(CatAction.Drag); });
+            miDemo.DropDownItems.Add(_miDragDemo);
             miDemo.DropDownItems.Add(new ToolStripMenuItem("滚轮翻滚 (Scroll)", null, delegate { Demo(CatAction.Scroll); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("加载转圈 (Load)", null, delegate { Demo(CatAction.Load); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("轻晃摇摆 (Shake gently)", null, delegate { Demo(CatAction.ShakeGently); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("猛晃翻倒 (Shake hard)", null, delegate { Demo(CatAction.ShakeHard); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("趴下睡觉 (Rest)", null, delegate { Demo(CatAction.Sleep); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("喵一声 (Meow!)", null, delegate { Demo(CatAction.Meow); }));
+            _miVoiceDemo = new ToolStripMenuItem("喵一声", null, delegate { Demo(CatAction.Meow); });
+            miDemo.DropDownItems.Add(_miVoiceDemo);
             menu.Items.Add(miDemo);
             menu.Items.Add(new ToolStripSeparator());
 
@@ -402,11 +421,12 @@ namespace CatCursorWin
 
         private void SetCoat(CatCoat coat)
         {
+            _laugh.Stop();
             _state.Coat = coat;
             SettingsStore.Save(_state);
             UpdateTrayIcon();
             RefreshMenuChecks();
-            _state.TriggerDemoAction(CatAction.Meow);
+            _state.TriggerDemoAction(coat == CatCoat.Frog ? CatAction.RightClick : CatAction.Meow);
         }
 
         private void SetMode(FollowMode mode)
@@ -426,11 +446,13 @@ namespace CatCursorWin
         private void Demo(CatAction action)
         {
             if (!_catVisible) ToggleVisible();
-            _state.TriggerDemoAction(action);
+            _state.TriggerDemoAction(_state.Coat == CatCoat.Frog && action == CatAction.Meow ? CatAction.Laugh : action);
         }
 
         private void ToggleVisible()
         {
+            _laugh.Stop();
+            if (_state.Action == CatAction.Laugh) _state.Action = CatAction.Idle;
             _catVisible = !_catVisible;
             if (!_catVisible)
             {
@@ -448,7 +470,9 @@ namespace CatCursorWin
             _state.SoundEnabled = !_state.SoundEnabled;
             SettingsStore.Save(_state);
             RefreshMenuChecks();
-            if (_state.SoundEnabled) _meow.Play();
+            if (!_state.SoundEnabled) _laugh.Stop();
+            else if (_state.Coat == CatCoat.Frog) Demo(CatAction.Laugh);
+            else _meow.Play();
         }
 
         private void ToggleBones()
@@ -485,6 +509,13 @@ namespace CatCursorWin
             _miBlack.Checked = _state.Coat == CatCoat.Black;
             _miOrange.Checked = _state.Coat == CatCoat.Orange;
             _miDoro.Checked = _state.Coat == CatCoat.Doro;
+            _miFrog.Checked = _state.Coat == CatCoat.Frog;
+            _miLeftDemo.Text = _miFrog.Checked ? "左键马步出掌" : "左键扑拍";
+            _miRightDemo.Text = _miFrog.Checked ? "右键定格比耶" : "右键爱心招手";
+            _miMiddleDemo.Text = _miFrog.Checked ? "中键吐舌扮兔" : "中键星星跳";
+            _miDragDemo.Text = _miFrog.Checked ? "拖拽扎马步" : "拖拽扑抓";
+            _miVoiceDemo.Text = _miFrog.Checked ? "捧腹大笑" : "喵一声";
+            _miSound.Text = _miFrog.Checked ? "开启笑声" : "开启喵声音效";
             _miCompanion.Checked = _state.Mode == FollowMode.Companion;
             _miSticky.Checked = _state.Mode == FollowMode.Sticky;
             _miScaleSmall.Checked = Math.Abs(_state.Scale - 0.75f) < 0.05f;
@@ -518,6 +549,7 @@ namespace CatCursorWin
                 _settingsPopup.Close();
                 _settingsPopup.Dispose();
             }
+            _laugh.Dispose();
             _mouse.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();

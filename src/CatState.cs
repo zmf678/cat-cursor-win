@@ -6,7 +6,8 @@ namespace CatCursorWin
     {
         Black = 0,
         Orange = 1,
-        Doro = 2
+        Doro = 2,
+        Frog = 3
     }
 
     internal enum FollowMode
@@ -32,7 +33,8 @@ namespace CatCursorWin
         Load,
         ShakeGently,
         ShakeHard,
-        Meow
+        Meow,
+        Laugh
     }
 
     internal sealed class CatState
@@ -54,6 +56,19 @@ namespace CatCursorWin
         // Smooth 360-degree heading
         public float HeadingRad = 0.25f;
         public float Facing = 1.0f;
+        public float FrogYaw = -0.86f;
+        private float _frogSpin;
+
+        private void UpdateFrogHeading(float dt, float speed)
+        {
+            float goal = speed > 32f ? (float)Math.Atan2(VelX,VelY) : 0.84f*Facing;
+            float delta = NormalizeAngle(goal-FrogYaw);
+            if (Math.Abs(delta)>2.93f && Math.Abs(_frogSpin)>1f)
+                delta = Math.Sign(_frogSpin)*Math.Abs(delta);
+            float target = Math.Max(-9f,Math.Min(9f,delta*10.5f));
+            _frogSpin += (target-_frogSpin)*(1f-(float)Math.Exp(-dt*25f));
+            FrogYaw = NormalizeAngle(FrogYaw + _frogSpin*dt);
+        }
         public float LookX;
         public float LookY;
 
@@ -103,6 +118,22 @@ namespace CatCursorWin
         private float _hairVelocity;
         private float _previousSpeed;
         public float MeowBubbleTimer;
+        public const float LaughDuration = 14.77f;
+        public int LaughNumber;
+        private bool _manualLaugh;
+        private bool _laughedThisIdle;
+        private float _laughCooldown;
+
+        private void StartLaugh(bool manual)
+        {
+            Action = CatAction.Laugh;
+            ActionTime = ActionLockTimer = MeowBubbleTimer = 0f;
+            LaughNumber++;
+            _manualLaugh = manual;
+            _laughedThisIdle = true;
+            _laughCooldown = 45f;
+            _wasSleeping = false;
+        }
 
         public bool IsBlinking;
         private float _blinkCountdown = 3.0f;
@@ -141,6 +172,7 @@ namespace CatCursorWin
             ClickSide = direction < 0f ? -1f : 1f;
             Action = action;
             ClickDuration = action == CatAction.LeftClick ? 0.46f : action == CatAction.RightClick ? 0.72f : 0.69f;
+            if (Coat == CatCoat.Frog && action == CatAction.RightClick) ClickDuration = 1.1f;
             ActionLockTimer = ClickDuration;
             ActionTime = ClickProgress = ActionBlend = 0f;
             ClickPulseCount++;
@@ -149,6 +181,11 @@ namespace CatCursorWin
 
         public void TriggerDemoAction(CatAction action)
         {
+            if (action == CatAction.Laugh)
+            {
+                if (Coat == CatCoat.Frog) StartLaugh(true);
+                return;
+            }
             if (IsClick(action))
             {
                 BeginClick(action, Facing);
@@ -221,9 +258,12 @@ namespace CatCursorWin
                 InitializeAt(mouse.CursorX, mouse.CursorY);
             }
 
+            float elapsed = dt;
             dt = Math.Min(dt, 0.04f);
+            if (_laughCooldown > 0) _laughCooldown -= elapsed;
+            if (mouse.IdleSeconds < 0.3f) _laughedThisIdle = false;
             TotalTime += dt;
-            ActionTime += dt;
+            ActionTime += Action == CatAction.Laugh ? elapsed : dt;
             ActionBlend = Math.Min(1f, ActionBlend + dt * 9.5f);
             TailPhase += dt * (Action == CatAction.Run ? 9.5f : Action == CatAction.Walk ? 5.8f : 2.5f);
 
@@ -392,6 +432,8 @@ namespace CatCursorWin
                 else if (Math.Cos(HeadingRad) < -0.25) Facing = -1f;
             }
 
+            if (Coat == CatCoat.Frog) UpdateFrogHeading(dt, moveSpeed);
+
             // Smooth damped eye gaze toward cursor
             float curDx = mouse.CursorX - X;
             float curDy = mouse.CursorY - (Y - 24f * Scale);
@@ -459,6 +501,11 @@ namespace CatCursorWin
 
             if (mouse.VolumePressed && Action != CatAction.ShakeHard)
             {
+                if (Coat == CatCoat.Frog)
+                {
+                    StartLaugh(true);
+                    return;
+                }
                 Action = CatAction.Meow;
                 ActionTime = 0f;
                 ActionBlend = 0f;
@@ -486,6 +533,14 @@ namespace CatCursorWin
                 ActionLockTimer = 0.72f;
                 _wasSleeping = false;
                 return;
+            }
+
+            if (Action == CatAction.Laugh)
+            {
+                if (Coat == CatCoat.Frog && ActionTime < LaughDuration &&
+                    (_manualLaugh || mouse.IdleSeconds > 0.15f) && !mouse.IsDragging) return;
+                Action = CatAction.Idle;
+                ActionTime = 0f;
             }
 
             // Let Scroll stay active smoothly until the cat finishes uncurling back to standing!
@@ -547,6 +602,13 @@ namespace CatCursorWin
                     Action = targetMove;
                     ActionTime = 0f;
                 }
+                return;
+            }
+
+            if (Coat == CatCoat.Frog && mouse.IdleSeconds >= 3.8f &&
+                !_laughedThisIdle && _laughCooldown <= 0f && !mouse.LeftDown)
+            {
+                StartLaugh(false);
                 return;
             }
 

@@ -66,6 +66,18 @@ namespace CatCursorWin
                 float s = size / 32f;
                 g.ScaleTransform(s, s);
 
+                if (coat == CatCoat.Doro)
+                {
+                    g.TranslateTransform(15, 16);
+                    g.ScaleTransform(0.54f, 0.54f);
+                    CatRenderer.DrawDoroHead(g, null, 0, 0, 0);
+                    using (MemoryStream icon = new MemoryStream())
+                    {
+                        bmp.Save(icon, ImageFormat.Png);
+                        return icon.ToArray();
+                    }
+                }
+
                 Color body = coat == CatCoat.Orange
                     ? Color.FromArgb(255, 242, 152, 54)
                     : Color.FromArgb(255, 16, 16, 19);

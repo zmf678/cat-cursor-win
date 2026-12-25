@@ -5,7 +5,8 @@ namespace CatCursorWin
     internal enum CatCoat
     {
         Black = 0,
-        Orange = 1
+        Orange = 1,
+        Doro = 2
     }
 
     internal enum FollowMode
@@ -68,6 +69,19 @@ namespace CatCursorWin
         public float ClickDuration = 0.44f;
         public float ClickProgress; // 0..1 smooth normalized progress
         public int ClickPulseCount;
+        public float ClickSide = 1f;
+        public CatAction ClickOrigin;
+        public float PreviousProgress;
+        public float PreviousSide;
+        public bool IsClicking
+        {
+            get { return IsClick(Action); }
+        }
+
+        public static bool IsClick(CatAction action)
+        {
+            return action == CatAction.LeftClick || action == CatAction.RightClick || action == CatAction.MiddleClick;
+        }
 
         // Smooth kinetic scroll physics (curl-in -> momentum roll -> uncurl-out)
         public float RollAngle;
@@ -85,6 +99,9 @@ namespace CatCursorWin
         public float TotalTime;
         public float WalkPhase;
         public float TailPhase;
+        public float HairSwing;
+        private float _hairVelocity;
+        private float _previousSpeed;
         public float MeowBubbleTimer;
 
         public bool IsBlinking;
@@ -116,34 +133,32 @@ namespace CatCursorWin
             _squashVelY = velY;
         }
 
+        private void BeginClick(CatAction action, float direction)
+        {
+            ClickOrigin = Action;
+            PreviousProgress = ClickProgress;
+            PreviousSide = ClickSide;
+            ClickSide = direction < 0f ? -1f : 1f;
+            Action = action;
+            ClickDuration = action == CatAction.LeftClick ? 0.46f : action == CatAction.RightClick ? 0.72f : 0.69f;
+            ActionLockTimer = ClickDuration;
+            ActionTime = ClickProgress = ActionBlend = 0f;
+            ClickPulseCount++;
+            _wasSleeping = false;
+        }
+
         public void TriggerDemoAction(CatAction action)
         {
+            if (IsClick(action))
+            {
+                BeginClick(action, Facing);
+                return;
+            }
             Action = action;
             ActionTime = 0f;
             ActionBlend = 0f;
             switch (action)
             {
-                case CatAction.LeftClick:
-                    ClickDuration = 0.56f;
-                    ClickProgress = 0f;
-                    ClickPulseCount++;
-                    ActionLockTimer = ClickDuration;
-                    ImpulseSquash(1.16f, 0.84f, -1.6f, 2.2f);
-                    break;
-                case CatAction.RightClick:
-                    ClickDuration = 0.60f;
-                    ClickProgress = 0f;
-                    ClickPulseCount++;
-                    ActionLockTimer = ClickDuration;
-                    ImpulseSquash(1.15f, 0.86f, -1.5f, 2.1f);
-                    break;
-                case CatAction.MiddleClick:
-                    ClickDuration = 0.66f;
-                    ClickProgress = 0f;
-                    ClickPulseCount++;
-                    ActionLockTimer = ClickDuration;
-                    ImpulseSquash(1.18f, 0.80f, -2.0f, 2.8f);
-                    break;
                 case CatAction.Drag:
                     ActionLockTimer = 1.45f;
                     break;
@@ -254,7 +269,7 @@ namespace CatCursorWin
             }
 
             // Normalized progress for click animations
-            if (Action == CatAction.LeftClick || Action == CatAction.RightClick || Action == CatAction.MiddleClick)
+            if (IsClicking)
             {
                 ClickProgress = Math.Max(0f, Math.Min(1f, ActionTime / Math.Max(0.15f, ClickDuration)));
             }
@@ -343,6 +358,12 @@ namespace CatCursorWin
 
             float moveSpeed = (float)Math.Sqrt(VelX * VelX + VelY * VelY);
 
+            // A short, damped follow-through for the fringe and ribbon after a stop.
+            _hairVelocity += Math.Max(-65f, Math.Min(65f, (_previousSpeed - moveSpeed) * 0.32f));
+            _previousSpeed = moveSpeed;
+            _hairVelocity += (-165f * HairSwing - 13f * _hairVelocity) * dt;
+            HairSwing = Math.Max(-4f, Math.Min(4f, HairSwing + _hairVelocity * dt));
+
             // Smooth 360-degree heading interpolation
             float prevHeading = HeadingRad;
             float targetHeading = HeadingRad;
@@ -395,6 +416,25 @@ namespace CatCursorWin
             Rig.BuildLocomotionPose(HeadingRad, WalkPhase, RunBlend, SpeedBlend, TotalTime, SquashX, SquashY);
 
             // --- Interactive triggers ---
+            if (mouse.MiddleClicked || mouse.RightClicked || mouse.LeftClicked)
+            {
+                CatAction click = mouse.MiddleClicked ? CatAction.MiddleClick :
+                                  mouse.RightClicked ? CatAction.RightClick : CatAction.LeftClick;
+                // Keep the strike on one side even if the pointer crosses the cat mid-swing.
+                BeginClick(click, Math.Abs(curDx) > 4f * Scale ? curDx : Facing);
+                if (click == CatAction.MiddleClick) RequestMeow(false);
+                if (click == CatAction.LeftClick)
+                {
+                    _rapidClickWindow = 1f;
+                    if (++_rapidClicks >= 5)
+                    {
+                        _rapidClicks = 0;
+                        RequestMeow(true);
+                    }
+                }
+                return;
+            }
+
             if (mouse.ShakeHard)
             {
                 Action = CatAction.ShakeHard;
@@ -425,64 +465,6 @@ namespace CatCursorWin
                 ActionLockTimer = 0.95f;
                 ImpulseSquash(0.90f, 1.14f, 0f, 0f);
                 RequestMeow(true);
-                _wasSleeping = false;
-                return;
-            }
-
-            if (mouse.MiddleClicked && Action != CatAction.ShakeHard)
-            {
-                Action = CatAction.MiddleClick;
-                ActionTime = 0f;
-                ActionBlend = 0f;
-                ClickDuration = 0.68f;
-                ClickProgress = 0f;
-                ClickPulseCount++;
-                ActionLockTimer = ClickDuration;
-                ImpulseSquash(1.22f, 0.76f, -2.4f, 3.2f);
-                RequestMeow(true);
-                _wasSleeping = false;
-                return;
-            }
-
-            if (mouse.RightClicked && Action != CatAction.ShakeHard)
-            {
-                Action = CatAction.RightClick;
-                ActionTime = 0f;
-                ActionBlend = 0f;
-                ClickDuration = 0.62f;
-                ClickProgress = 0f;
-                ClickPulseCount++;
-                ActionLockTimer = ClickDuration;
-                ImpulseSquash(1.20f, 0.78f, -2.0f, 2.6f);
-                _wasSleeping = false;
-                return;
-            }
-
-            if (mouse.LeftClicked && Action != CatAction.ShakeHard)
-            {
-                _rapidClicks++;
-                _rapidClickWindow = 1.0f;
-                if (_rapidClicks >= 5)
-                {
-                    _rapidClicks = 0;
-                    Action = CatAction.Meow;
-                    ActionTime = 0f;
-                    ActionBlend = 0f;
-                    ActionLockTimer = 0.95f;
-                    ImpulseSquash(0.86f, 1.18f, 0f, 0f);
-                    RequestMeow(true);
-                }
-                else
-                {
-                    Action = CatAction.LeftClick;
-                    ActionTime = 0f;
-                    ActionBlend = 0f;
-                    ClickDuration = 0.58f;
-                    ClickProgress = 0f;
-                    ClickPulseCount++;
-                    ActionLockTimer = ClickDuration;
-                    ImpulseSquash(1.22f, 0.78f, -2.2f, 2.8f);
-                }
                 _wasSleeping = false;
                 return;
             }

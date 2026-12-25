@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 namespace CatCursorWin
 {
@@ -26,6 +27,7 @@ namespace CatCursorWin
         public const int WM_RBUTTONUP = 0x0205;
         public const int WM_MBUTTONDOWN = 0x0207;
         public const int WM_MBUTTONUP = 0x0208;
+        public const int WM_XBUTTONDOWN = 0x020B;
         public const int WM_MOUSEWHEEL = 0x020A;
 
         public const int VK_LBUTTON = 0x01;
@@ -293,6 +295,47 @@ namespace CatCursorWin
 
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr token, int tokenClass,
+            IntPtr buffer, int size, out int required);
+
+        // The process can inherit a low label from the EXE even when Explorer runs normally.
+        public static bool IsLowIntegrity()
+        {
+            const int TokenIntegrityLevel = 25;
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query))
+            {
+                int bytes;
+                GetTokenInformation(identity.Token, TokenIntegrityLevel, IntPtr.Zero, 0, out bytes);
+                if (bytes <= 0) return false;
+                IntPtr buffer = Marshal.AllocHGlobal(bytes);
+                try
+                {
+                    if (!GetTokenInformation(identity.Token, TokenIntegrityLevel, buffer, bytes, out bytes))
+                        return false;
+                    // TOKEN_MANDATORY_LABEL begins with SID_AND_ATTRIBUTES.Sid.
+                    string sid = new SecurityIdentifier(Marshal.ReadIntPtr(buffer)).Value;
+                    int level;
+                    return sid.StartsWith("S-1-16-", StringComparison.Ordinal) &&
+                           int.TryParse(sid.Substring(7), out level) && level < 8192;
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
+        internal static float ScaleAt(System.Drawing.Point screenPoint)
+        {
+            uint x, y;
+            IntPtr monitor = MonitorFromPoint(new POINT(screenPoint.X, screenPoint.Y), 2);
+            return GetDpiForMonitor(monitor, 0, out x, out y) == 0 ? x / 96f : 1f;
+        }
 
         public static void EnablePerMonitorDpiAwareness()
         {

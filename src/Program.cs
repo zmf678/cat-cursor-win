@@ -21,24 +21,35 @@ namespace CatCursorWin
                 return;
             }
 
+            if (NativeMethods.IsLowIntegrity())
+            {
+                MessageBox.Show("Windows 正在以低完整性运行此程序，可能无法接收鼠标点击或显示托盘图标。\n\n" +
+                    "如果信任此程序，请将便携包重新解压到普通用户文件夹，再双击运行。无需管理员权限。",
+                    "Cat Cursor Win · 启动受限", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             bool createdNew;
+            using (EventWaitHandle showSettings = new EventWaitHandle(false, EventResetMode.AutoReset,
+                "Local\\CatCursorWin_ShowSettings"))
             using (Mutex mutex = new Mutex(true, "Local\\CatCursorWin_SingleInstance_Mutex", out createdNew))
             {
                 if (!createdNew)
                 {
+                    showSettings.Set();
                     return;
                 }
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new OverlayForm());
+                Application.Run(new OverlayForm(showSettings));
             }
         }
 
         private static void RenderPreviewSheet(string outputPath)
         {
             const int cols = 6;
-            const int rows = 3;
+            const int rows = 4;
             const int cellW = 152;
             const int cellH = 148;
             int width = cols * cellW + 40;
@@ -47,12 +58,14 @@ namespace CatCursorWin
             CatAction[] actions = new CatAction[]
             {
                 CatAction.Walk, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Drag, CatAction.Load,
-                CatAction.Scroll, CatAction.Meow, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Walk
+                CatAction.Scroll, CatAction.Meow, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Walk,
+                CatAction.Idle, CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Sit, CatAction.Sleep
             };
             string[] labels = new string[]
             {
                 "Move", "Left click", "Right click", "Middle click", "Drag", "Load",
-                "Scroll", "Volume / Meow", "Shake gently", "Shake hard", "Rest", "Orange cat"
+                "Scroll", "Volume / Meow", "Shake gently", "Shake hard", "Rest", "Orange cat",
+                "Doro", "Doro paw", "Doro heart", "Doro jump", "Mandarin", "Doro nap"
             };
 
             // Row 3: 360-degree tricky angles (including S, SSW, SSE, SW, SE, N) + Show bones
@@ -73,15 +86,16 @@ namespace CatCursorWin
                 using (Font labelFont = new Font("Segoe UI", 9.0f, FontStyle.Regular))
                 using (SolidBrush ink = new SolidBrush(Color.FromArgb(255, 42, 44, 52)))
                 {
-                    g.DrawString("Cat Cursor Win v2 - 2.5D Skeletal & Minimalist Sticker Preview", titleFont, ink, 22f, 18f);
+                    g.DrawString("Cat Cursor Win v2.4  /  Cats & Doro", titleFont, ink, 22f, 18f);
 
                     StringFormat sf = new StringFormat();
                     sf.Alignment = StringAlignment.Center;
 
-                    // Rows 1 & 2: 12 signature poses
+                    // Signature poses, leaving row 3 for the locomotion samples.
                     for (int i = 0; i < actions.Length; i++)
                     {
                         int r = i / cols;
+                        if (r >= 2) r++;
                         int c = i % cols;
                         float cx = 20f + c * cellW + cellW * 0.5f;
                         float gy = 62f + r * cellH + 102f;
@@ -95,15 +109,16 @@ namespace CatCursorWin
                         }
 
                         CatState s = new CatState();
-                        s.Coat = (i == 11) ? CatCoat.Orange : CatCoat.Black;
+                        s.Coat = i >= 12 ? CatCoat.Doro : (i == 11) ? CatCoat.Orange : CatCoat.Black;
                         s.Scale = 1.0f;
-                        s.Facing = (i == 11) ? -1.0f : 1.0f;
+                        s.Facing = i >= 11 ? -1.0f : 1.0f;
+                        s.ClickSide = s.Facing;
                         s.HeadingRad = (i == 0) ? 0.55f : (i == 11 ? 2.55f : 0.25f);
                         s.SpeedBlend = (i == 0 || i == 11) ? 0.85f : 0f;
                         s.RunBlend = 0f;
                         s.Action = actions[i];
-                        s.ActionTime = 0.22f;
-                        s.ClickProgress = 0.36f;
+                        s.ActionTime = i >= 12 ? 0.65f : 0.22f;
+                        s.ClickProgress = 0.41f;
                         s.ScrollCurl = 1.0f;
                         s.RollVel = 16.0f;
                         s.TotalTime = 1.4f;

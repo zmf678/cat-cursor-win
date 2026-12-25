@@ -5,297 +5,421 @@ using System.Windows.Forms;
 
 namespace CatCursorWin
 {
-    /// <summary>
-    /// Modern Windows 11-style quick settings popup anchored near the system tray icon.
-    /// Left-clicking the tray cat icon opens this card for 1-click skin, mute, mode, size, and demo actions.
-    /// </summary>
     internal sealed class SettingsPopupForm : Form
     {
-        private readonly CatState _state;
-        private readonly Func<bool> _getVisible;
-        private readonly Func<bool> _getDebugHud;
-        private readonly Action<CatCoat> _onCoat;
-        private readonly Action<FollowMode> _onMode;
-        private readonly Action<float> _onScale;
-        private readonly Action _onToggleSound;
-        private readonly Action _onToggleVisible;
-        private readonly Action _onToggleBones;
-        private readonly Action _onToggleHud;
-        private readonly Action _onToggleAutoStart;
-        private readonly Action<CatAction> _onDemo;
-        private readonly Action _onExit;
+        private const int PanelWidth = 352, PanelHeight = 466;
+        private static readonly Color Ink = Color.FromArgb(41, 37, 54);
+        private static readonly Color Muted = Color.FromArgb(104, 99, 118);
+        private static readonly Color Line = Color.FromArgb(228, 225, 234);
+        private static readonly Color Track = Color.FromArgb(244, 243, 248);
+        private static readonly Color Accent = Color.FromArgb(190, 56, 113);
+        private static readonly Color Rose = Color.FromArgb(255, 238, 246);
+        private readonly CatRenderer _renderer = new CatRenderer();
+        private float _scale;
+        private bool _autoStart;
+        private enum Kind { Skin, Segment, Switch, Action, Check, Exit, Close }
 
-        private Button _btnBlack;
-        private Button _btnOrange;
-        private Button _btnCompanion;
-        private Button _btnSticky;
-        private Button _btnSmall;
-        private Button _btnNormal;
-        private Button _btnLarge;
-        private Button _btnSound;
-        private Button _btnVisible;
-        private Button _btnBones;
-        private Button _btnAutoStart;
-        private Button _btnHud;
-
-        private static readonly Color BgCard = Color.FromArgb(255, 250, 250, 252);
-        private static readonly Color BorderCard = Color.FromArgb(255, 224, 226, 232);
-        private static readonly Color TextPrimary = Color.FromArgb(255, 26, 28, 34);
-        private static readonly Color TextMuted = Color.FromArgb(255, 108, 112, 124);
-        private static readonly Color BtnIdleBg = Color.FromArgb(255, 240, 242, 246);
-        private static readonly Color BtnIdleFg = Color.FromArgb(255, 42, 45, 54);
-        private static readonly Color BtnActiveBg = Color.FromArgb(255, 28, 30, 38);
-        private static readonly Color BtnActiveFg = Color.White;
-        private static readonly Color AccentOrange = Color.FromArgb(255, 236, 138, 42);
-        private static readonly Color DangerBg = Color.FromArgb(255, 253, 236, 238);
-        private static readonly Color DangerFg = Color.FromArgb(255, 198, 48, 62);
-
-        public SettingsPopupForm(
-            CatState state,
-            Func<bool> getVisible,
-            Func<bool> getDebugHud,
-            Action<CatCoat> onCoat,
-            Action<FollowMode> onMode,
-            Action<float> onScale,
-            Action onToggleSound,
-            Action onToggleVisible,
-            Action onToggleBones,
-            Action onToggleHud,
-            Action onToggleAutoStart,
-            Action<CatAction> onDemo,
-            Action onExit)
+        public SettingsPopupForm(CatState state, Func<bool> getVisible, Func<bool> getDebugHud,
+            Action<CatCoat> onCoat, Action<FollowMode> onMode, Action<float> onScale,
+            Action onToggleSound, Action onToggleVisible, Action onToggleBones,
+            Action onToggleHud, Action onToggleAutoStart, Action<CatAction> onDemo, Action onExit)
         {
-            _state = state;
-            _getVisible = getVisible;
-            _getDebugHud = getDebugHud;
-            _onCoat = onCoat;
-            _onMode = onMode;
-            _onScale = onScale;
-            _onToggleSound = onToggleSound;
-            _onToggleVisible = onToggleVisible;
-            _onToggleBones = onToggleBones;
-            _onToggleHud = onToggleHud;
-            _onToggleAutoStart = onToggleAutoStart;
-            _onDemo = onDemo;
-            _onExit = onExit;
-
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            BackColor = BgCard;
-            Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular);
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Color.White;
             DoubleBuffered = true;
-            Size = new Size(312, 456);
+            AccessibleName = "Cat Cursor Win 快捷设置";
 
-            BuildLayout();
-            ApplyRoundedRegion();
-            RefreshUi();
-
-            Deactivate += delegate
+            Add(Kind.Close, "收起面板", 306, 11, 30, 30, Hide);
+            string[] coats = { "黑猫", "橘猫", "Doro" };
+            for (int i = 0; i < coats.Length; i++)
             {
-                if (Visible) Hide();
-            };
+                CatCoat coat = (CatCoat)i;
+                Add(Kind.Skin, coats[i], 18 + i * 108, 53, 100, 84,
+                    delegate { onCoat(coat); }, delegate { return state.Coat == coat; }, i);
+            }
+            Add(Kind.Segment, "陪伴追随", 113, 156, 109, 30,
+                delegate { onMode(FollowMode.Companion); }, delegate { return state.Mode == FollowMode.Companion; });
+            Add(Kind.Segment, "紧贴光标", 222, 156, 109, 30,
+                delegate { onMode(FollowMode.Sticky); }, delegate { return state.Mode == FollowMode.Sticky; });
+            float[] scales = { 0.75f, 1.0f, 1.35f };
+            string[] sizes = { "0.75×", "1.0×", "1.35×" };
+            for (int i = 0; i < scales.Length; i++)
+            {
+                float factor = scales[i];
+                Add(Kind.Segment, sizes[i], 113 + i * 73, 200, i == 2 ? 72 : 73, 30,
+                    delegate { onScale(factor); }, delegate { return Math.Abs(state.Scale - factor) < 0.05f; });
+            }
+
+            Add(Kind.Switch, "显示角色", 18, 245, 100, 32, onToggleVisible, getVisible);
+            Add(Kind.Switch, "喵声", 134, 245, 77, 32, onToggleSound, delegate { return state.SoundEnabled; });
+            Add(Kind.Switch, "开机自启", 230, 245, 104, 32, onToggleAutoStart, delegate { return _autoStart; });
+
+            string[] names = { "左键", "右键", "中键", "滚轮", "拖拽", "加载", "轻晃", "猛晃", "睡觉", "喵声" };
+            CatAction[] actions = { CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Scroll,
+                CatAction.Drag, CatAction.Load, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Meow };
+            for (int i = 0; i < actions.Length; i++)
+            {
+                CatAction action = actions[i];
+                Add(Kind.Action, names[i], 18 + (i % 5) * 64, 319 + (i / 5) * 47, 60, 42,
+                    delegate { onDemo(action); }, null, i);
+            }
+            Add(Kind.Check, "显示骨骼", 18, 426, 92, 30, onToggleBones, delegate { return state.ShowBones; });
+            Add(Kind.Check, "调试 HUD", 118, 426, 100, 30, onToggleHud, getDebugHud);
+            Add(Kind.Exit, "退出", 268, 426, 66, 30, delegate { Hide(); onExit(); });
+
+            LayoutAt(Cursor.Position);
+            RefreshUi();
+            Deactivate += delegate { if (Visible) Hide(); };
         }
 
-        private void ApplyRoundedRegion()
+        private void Add(Kind kind, string label, int x, int y, int w, int h, Action action,
+            Func<bool> selected = null, int index = 0)
         {
-            int r = 14;
-            int w = Width;
-            int h = Height;
-            using (GraphicsPath path = new GraphicsPath())
+            Tile button = new Tile(this, kind, label, new Rectangle(x, y, w, h), selected, index);
+            button.Click += delegate { action(); };
+            Controls.Add(button);
+        }
+
+        private void LayoutAt(Point cursor)
+        {
+            Rectangle area = Screen.FromPoint(cursor).WorkingArea;
+            float scale = Math.Min(NativeMethods.ScaleAt(cursor),
+                Math.Min((area.Width - 20f) / PanelWidth, (area.Height - 20f) / PanelHeight));
+            if (Math.Abs(_scale - scale) < 0.001f) return;
+            _scale = scale;
+            SuspendLayout();
+            ClientSize = new Size(Px(PanelWidth), Px(PanelHeight));
+            foreach (Tile tile in Controls)
             {
-                path.AddArc(0, 0, r * 2, r * 2, 180, 90);
-                path.AddArc(w - r * 2, 0, r * 2, r * 2, 270, 90);
-                path.AddArc(w - r * 2, h - r * 2, r * 2, r * 2, 0, 90);
-                path.AddArc(0, h - r * 2, r * 2, r * 2, 90, 90);
-                path.CloseFigure();
-                Region = new Region(path);
+                Rectangle r = tile.LogicalBounds;
+                tile.Bounds = Rectangle.FromLTRB(Px(r.Left), Px(r.Top), Px(r.Right), Px(r.Bottom));
             }
+            using (GraphicsPath path = Rounded(0, 0, Width, Height, 16 * _scale))
+                Region = new Region(path);
+            ResumeLayout();
+        }
+
+        private int Px(float value) { return (int)Math.Round(_scale * value); }
+
+        private static GraphicsPath Rounded(float x, float y, float w, float h, float radius)
+        {
+            float d = Math.Min(Math.Min(w, h), 2 * radius);
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(x, y, d, d, 180, 90);
+            path.AddArc(x + w - d, y, d, d, 270, 90);
+            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            path.AddArc(x, y + h - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private static void Box(Graphics g, Color fill, float x, float y, float w, float h,
+            float radius, Color border = default(Color), float stroke = 1f)
+        {
+            using (GraphicsPath path = Rounded(x, y, w, h, radius))
+            using (Brush brush = new SolidBrush(fill))
+            {
+                g.FillPath(brush, path);
+                if (!border.IsEmpty)
+                    using (Pen pen = new Pen(border, stroke)) g.DrawPath(pen, path);
+            }
+        }
+
+        private static void Caption(Graphics g, string text, Color color, float size, float x, float y,
+            float width, float height, bool bold = false, bool left = false, string family = "Microsoft YaHei UI")
+        {
+            using (Font font = new Font(family, size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
+            using (Brush brush = new SolidBrush(color))
+            using (StringFormat format = new StringFormat(StringFormatFlags.NoWrap))
+            {
+                format.Alignment = left ? StringAlignment.Near : StringAlignment.Center;
+                format.LineAlignment = StringAlignment.Center;
+                g.DrawString(text, font, brush, new RectangleF(x, y, width, height), format);
+            }
+        }
+
+        private static Pen Stroke(Color color, float width)
+        {
+            return new Pen(color, width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            int r = 14;
-            using (GraphicsPath path = new GraphicsPath())
-            using (Pen border = new Pen(BorderCard, 1.5f))
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.ScaleTransform(_scale, _scale);
+            Box(g, Color.White, 0.6f, 0.6f, PanelWidth - 1.2f, PanelHeight - 1.2f, 16, Line);
+            Box(g, Rose, 18, 12, 28, 28, 9);
+            using (Brush paw = new SolidBrush(Accent))
             {
-                path.AddArc(1, 1, r * 2, r * 2, 180, 90);
-                path.AddArc(Width - r * 2 - 2, 1, r * 2, r * 2, 270, 90);
-                path.AddArc(Width - r * 2 - 2, Height - r * 2 - 2, r * 2, r * 2, 0, 90);
-                path.AddArc(1, Height - r * 2 - 2, r * 2, r * 2, 90, 90);
-                path.CloseFigure();
-                e.Graphics.DrawPath(border, path);
+                g.FillEllipse(paw, 26, 25, 12, 8);
+                for (int i = 0; i < 4; i++)
+                    g.FillEllipse(paw, 23 + i * 4.85f, i == 0 || i == 3 ? 21 : 18, 3.7f, 5);
+            }
+            Caption(g, "Cat Cursor Win", Ink, 17, 53, 10, 136, 30, true, true, "Segoe UI");
+            Caption(g, "v" + typeof(SettingsPopupForm).Assembly.GetName().Version.ToString(3),
+                Muted, 11, 182, 12, 45, 30, false, false, "Segoe UI");
+
+            using (Pen p = Stroke(Muted, 1.45f))
+            {
+                g.DrawPolygon(p, new PointF[] { new PointF(21,164), new PointF(34,170), new PointF(28,172),
+                    new PointF(26,178) });
+                g.DrawLine(p, 28, 172, 33, 177);
+                g.DrawLine(p, 21, 221, 33, 209);
+                g.DrawLines(p, new Point[] { new Point(21,216), new Point(21,221), new Point(26,221) });
+                g.DrawLines(p, new Point[] { new Point(28,209), new Point(33,209), new Point(33,214) });
+            }
+            Caption(g, "跟随模式", Ink, 13, 39, 153, 70, 36, false, true);
+            Caption(g, "角色尺寸", Ink, 13, 39, 197, 70, 36, false, true);
+            Box(g, Track, 110, 153, 224, 36, 10);
+            Box(g, Track, 110, 197, 224, 36, 10);
+            using (Pen rule = new Pen(Line))
+            {
+                g.DrawLine(rule, 18, 287, 334, 287);
+                g.DrawLine(rule, 18, 419, 334, 419);
+            }
+            Caption(g, "动作试玩", Ink, 13, 17, 288, 110, 31, true, true);
+        }
+
+        private sealed class Tile : Button
+        {
+            private readonly SettingsPopupForm _panel;
+            private readonly Kind _kind;
+            private readonly Func<bool> _selected;
+            private readonly int _index;
+            private bool _hot, _pressed;
+            private readonly CatState _pose;
+            internal readonly Rectangle LogicalBounds;
+
+            internal Tile(SettingsPopupForm panel, Kind kind, string label, Rectangle bounds,
+                Func<bool> selected, int index)
+            {
+                _panel = panel;
+                _kind = kind;
+                _selected = selected;
+                _index = index;
+                if (kind == Kind.Skin)
+                {
+                    _pose = new CatState { Coat = (CatCoat)index, Facing = -1, HeadingRad = 2.72f,
+                        Action = _index == 2 ? CatAction.Idle : CatAction.Sit, TotalTime = 1, ActionTime = 1 };
+                    _pose.Scale = _index == 2 ? 0.90f : 0.78f;
+                    _pose.Rig.BuildLocomotionPose(_pose.HeadingRad, 0, 0, 0, 1, 1, 1);
+                }
+                LogicalBounds = bounds;
+                Text = label;
+                AccessibleName = kind == Kind.Action ? "试玩" + label : label;
+                Cursor = Cursors.Hand;
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+                TabStop = kind != Kind.Close;
+                DoubleBuffered = true;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+            }
+
+            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hot = true; Invalidate(); }
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hot = false; Invalidate(); }
+            protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _pressed = true; Invalidate(); }
+            protected override void OnMouseUp(MouseEventArgs e) { _pressed = false; Invalidate(); base.OnMouseUp(e); }
+            protected override void OnMouseCaptureChanged(EventArgs e)
+            {
+                base.OnMouseCaptureChanged(e);
+                if (!Capture) { _pressed = false; Invalidate(); }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                float w = LogicalBounds.Width, h = LogicalBounds.Height;
+                g.ScaleTransform(Width / w, Height / h);
+                g.Clear(_kind == Kind.Segment ? Track : Color.White);
+                bool active = _selected != null && _selected();
+                Color text = active || _hot ? Accent : Ink;
+                Color surface = _pressed ? Color.FromArgb(255, 219, 235) : _hot ? Rose : Track;
+                if (_kind == Kind.Skin)
+                {
+                    Box(g, active ? Rose : _hot ? Track : Color.FromArgb(251,250,253), 1, 1, w-2, h-2, 12,
+                        active ? Accent : Line, active ? 1.5f : 1f);
+                    _panel._renderer.RenderAt(g, _index == 2 ? 56 : 46, 51, _pose);
+                    Caption(g, Text, text, 12.5f, 0, 58, w, 22, true);
+                    if (active)
+                    {
+                        using (Brush b = new SolidBrush(Accent)) g.FillEllipse(b, w-21, 7, 14, 14);
+                        Tick(g, w-14, 14);
+                    }
+                }
+                else if (_kind == Kind.Segment)
+                {
+                    if (active || _hot) Box(g, active ? Color.White : surface, 0.7f, 0.7f, w-1.4f, h-1.4f,
+                        7, active ? Color.FromArgb(222,218,229) : Color.Empty);
+                    Caption(g, Text, active ? Accent : Muted, 12.5f, 0, 0, w, h, active);
+                }
+                else if (_kind == Kind.Switch)
+                {
+                    Caption(g, Text, _hot ? Accent : Ink, 12.5f, 0, 0, w-31, h, false, true);
+                    Box(g, active ? Accent : Color.FromArgb(194,191,205), w-33, 7, 32, 18, 9);
+                    g.FillEllipse(Brushes.White, active ? w-17 : w-31, 9, 14, 14);
+                }
+                else if (_kind == Kind.Action)
+                {
+                    Box(g, surface, 0, 0, w, h, 8);
+                    GraphicsState save = g.Save();
+                    g.TranslateTransform(w/2, 12);
+                    ActionGlyph(g, _index, _hot ? Accent : Muted);
+                    g.Restore(save);
+                    Caption(g, Text, text, 11.5f, 0, 19, w, 21);
+                }
+                else if (_kind == Kind.Check)
+                {
+                    Box(g, active ? Accent : Color.White, 2, 8, 14, 14, 4,
+                        active ? Accent : Color.FromArgb(175,169,187));
+                    if (active) Tick(g, 9, 15);
+                    Caption(g, Text, _hot ? Accent : Muted, 12, 20, 0, w-20, h, false, true);
+                }
+                else if (_kind == Kind.Exit)
+                {
+                    Color red = Color.FromArgb(184, 54, 73);
+                    if (_hot) Box(g, Rose, 0, 0, w, h, 8);
+                    using (Pen p = Stroke(red, 1.5f))
+                    {
+                        g.DrawArc(p, 10, 9, 12, 12, -50, 280);
+                        g.DrawLine(p, 16, 8, 16, 14);
+                    }
+                    Caption(g, Text, red, 12, 23, 0, 40, h);
+                }
+                else
+                {
+                    if (_hot) Box(g, Track, 0, 0, w, h, 9);
+                    using (Pen p = Stroke(Muted, 1.6f))
+                    {
+                        g.DrawLine(p, 10, 10, 20, 20);
+                        g.DrawLine(p, 10, 20, 20, 10);
+                    }
+                }
+                if (Focused && ShowFocusCues)
+                    using (Pen p = new Pen(Accent) { DashStyle = DashStyle.Dot })
+                        g.DrawRectangle(p, 3, 3, w-6, h-6);
+            }
+
+            private static void Tick(Graphics g, float x, float y)
+            {
+                using (Pen pen = Stroke(Color.White, 1.6f))
+                    g.DrawLines(pen, new PointF[] { new PointF(x-3,y), new PointF(x-1,y+2), new PointF(x+3,y-2) });
             }
         }
 
-        private void BuildLayout()
+        private static void ActionGlyph(Graphics g, int i, Color color)
         {
-            int pad = 16;
-            int innerW = Width - pad * 2;
-            int y = 14;
-
-            // Title row
-            Label lblTitle = new Label();
-            lblTitle.Text = "Cat Cursor Win";
-            lblTitle.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold);
-            lblTitle.ForeColor = TextPrimary;
-            lblTitle.AutoSize = true;
-            lblTitle.Location = new Point(pad, y);
-            Controls.Add(lblTitle);
-
-            Label lblVer = new Label();
-            lblVer.Text = "v2.2";
-            lblVer.Font = new Font("Segoe UI", 8.5f, FontStyle.Regular);
-            lblVer.ForeColor = TextMuted;
-            lblVer.AutoSize = true;
-            lblVer.Location = new Point(Width - pad - 30, y + 4);
-            Controls.Add(lblVer);
-
-            y += 30;
-
-            // Section 1: Skin
-            AddSectionLabel("外观皮肤", pad, y);
-            y += 20;
-            int halfW = (innerW - 8) / 2;
-            _btnBlack = CreatePillButton("黑猫 Black", pad, y, halfW, 32, delegate { _onCoat(CatCoat.Black); RefreshUi(); });
-            _btnOrange = CreatePillButton("橘猫 Orange", pad + halfW + 8, y, halfW, 32, delegate { _onCoat(CatCoat.Orange); RefreshUi(); });
-            y += 42;
-
-            // Section 2: Follow mode
-            AddSectionLabel("跟随模式", pad, y);
-            y += 20;
-            _btnCompanion = CreatePillButton("陪伴追随", pad, y, halfW, 30, delegate { _onMode(FollowMode.Companion); RefreshUi(); });
-            _btnSticky = CreatePillButton("紧贴光标", pad + halfW + 8, y, halfW, 30, delegate { _onMode(FollowMode.Sticky); RefreshUi(); });
-            y += 40;
-
-            // Section 3: Size
-            AddSectionLabel("小猫尺寸", pad, y);
-            y += 20;
-            int thirdW = (innerW - 12) / 3;
-            _btnSmall = CreatePillButton("小 0.75x", pad, y, thirdW, 28, delegate { _onScale(0.75f); RefreshUi(); });
-            _btnNormal = CreatePillButton("标准 1.0x", pad + thirdW + 6, y, thirdW, 28, delegate { _onScale(1.0f); RefreshUi(); });
-            _btnLarge = CreatePillButton("大 1.35x", pad + (thirdW + 6) * 2, y, thirdW, 28, delegate { _onScale(1.35f); RefreshUi(); });
-            y += 38;
-
-            // Section 4: Quick toggles
-            AddSectionLabel("常用开关", pad, y);
-            y += 20;
-            _btnSound = CreatePillButton("喵声：开", pad, y, halfW, 30, delegate { _onToggleSound(); RefreshUi(); });
-            _btnVisible = CreatePillButton("显示：开", pad + halfW + 8, y, halfW, 30, delegate { _onToggleVisible(); RefreshUi(); });
-            y += 36;
-            _btnBones = CreatePillButton("骨骼显示", pad, y, thirdW, 28, delegate { _onToggleBones(); RefreshUi(); });
-            _btnAutoStart = CreatePillButton("开机自启", pad + thirdW + 6, y, thirdW, 28, delegate { _onToggleAutoStart(); RefreshUi(); });
-            _btnHud = CreatePillButton("调试HUD", pad + (thirdW + 6) * 2, y, thirdW, 28, delegate { _onToggleHud(); RefreshUi(); });
-            y += 38;
-
-            // Section 5: Interactive action playground strip
-            AddSectionLabel("动作试玩", pad, y);
-            y += 20;
-            string[] demoNames = new string[] { "左键", "右键", "中键", "滚轮", "拖拽", "加载", "轻晃", "猛晃", "睡觉", "喵!" };
-            CatAction[] demoActions = new CatAction[]
+            using (Pen p = Stroke(color, 1.35f))
+            using (Brush b = new SolidBrush(Accent))
             {
-                CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Scroll, CatAction.Drag,
-                CatAction.Load, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Meow
-            };
-            int demoCols = 5;
-            int demoGap = 5;
-            int demoW = (innerW - demoGap * (demoCols - 1)) / demoCols;
-            for (int i = 0; i < demoNames.Length; i++)
-            {
-                int r = i / demoCols;
-                int c = i % demoCols;
-                CatAction act = demoActions[i];
-                Button b = CreatePillButton(demoNames[i], pad + c * (demoW + demoGap), y + r * 30, demoW, 25, delegate { _onDemo(act); });
-                b.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Regular);
+                if (i < 3)
+                {
+                    using (GraphicsPath mouse = Rounded(-5, -7, 10, 14, 5))
+                        g.DrawPath(p, mouse);
+                    g.DrawLine(p, -4.5f, -1, 4.5f, -1);
+                    if (i == 2) Box(g, Accent, -1.2f, -5.5f, 2.4f, 4, 1.2f);
+                    else
+                    {
+                        g.DrawLine(p, 0, -6.5f, 0, -1);
+                        g.FillEllipse(b, i == 0 ? -4 : 1, -5.5f, 3, 3.5f);
+                    }
+                }
+                else if (i == 3)
+                {
+                    g.DrawArc(p, -6, -6, 12, 12, -45, 304);
+                    g.DrawLines(p, new Point[] { new Point(1,-4), new Point(5,-4), new Point(5,-8) });
+                    g.DrawArc(p, -2.6f, -2.6f, 5.2f, 5.2f, 10, 240);
+                }
+                else if (i == 4)
+                {
+                    GraphicsState st = g.Save();
+                    for (int n = 0; n < 4; n++)
+                    {
+                        g.DrawLine(p, 0, 0, 0, -7);
+                        g.DrawLines(p, new Point[] { new Point(-2,-5), new Point(0,-7), new Point(2,-5) });
+                        g.RotateTransform(90);
+                    }
+                    g.Restore(st);
+                }
+                else if (i == 5)
+                {
+                    for (int n = 0; n < 8; n++)
+                    {
+                        p.Color = Color.FromArgb(60 + 27*n, color);
+                        g.DrawLine(p, 0, -4, 0, -7);
+                        g.RotateTransform(45);
+                    }
+                }
+                else if (i == 6 || i == 7)
+                {
+                    int height = i == 6 ? 3 : 6;
+                    g.DrawLines(p, new Point[] { new Point(-8,0), new Point(-5,0), new Point(-3,-height),
+                        new Point(0,height), new Point(3,-height), new Point(5,0), new Point(8,0) });
+                }
+                else if (i == 8)
+                {
+                    g.DrawArc(p, -6, -6, 12, 12, 10, 250);
+                    g.DrawArc(p, -1.7f, -9.3f, 11, 11, 115, 130);
+                    g.DrawLine(p, 4,-6,4,-2);
+                    g.DrawLine(p, 2,-4,6,-4);
+                }
+                else
+                {
+                    g.DrawLines(p, new Point[] { new Point(-5,-1), new Point(-6,-6), new Point(-2,-4),
+                        new Point(2,-4), new Point(6,-6), new Point(5,-1) });
+                    g.DrawArc(p, -6,-4,12,10,-18,216);
+                    g.DrawLine(p,-2,0,-2,1);
+                    g.DrawLine(p,2,0,2,1);
+                }
             }
-            y += 66;
-
-            // Footer Exit button
-            Button btnExit = CreatePillButton("退出 Cat Cursor Win", pad, y, innerW, 30, delegate { Hide(); _onExit(); });
-            btnExit.BackColor = DangerBg;
-            btnExit.ForeColor = DangerFg;
-            btnExit.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 249, 218, 222);
         }
 
-        private void AddSectionLabel(string text, int x, int y)
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            Label lbl = new Label();
-            lbl.Text = text;
-            lbl.Font = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Bold);
-            lbl.ForeColor = TextMuted;
-            lbl.AutoSize = true;
-            lbl.Location = new Point(x, y);
-            Controls.Add(lbl);
-        }
-
-        private Button CreatePillButton(string text, int x, int y, int w, int h, EventHandler onClick)
-        {
-            Button btn = new Button();
-            btn.Text = text;
-            btn.Location = new Point(x, y);
-            btn.Size = new Size(w, h);
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 0;
-            btn.BackColor = BtnIdleBg;
-            btn.ForeColor = BtnIdleFg;
-            btn.Cursor = Cursors.Hand;
-            btn.TabStop = false;
-            btn.Click += onClick;
-            Controls.Add(btn);
-            return btn;
-        }
-
-        private static void SetActive(Button btn, bool active, Color activeBg)
-        {
-            btn.BackColor = active ? activeBg : BtnIdleBg;
-            btn.ForeColor = active ? BtnActiveFg : BtnIdleFg;
+            if (keyData != Keys.Escape) return base.ProcessCmdKey(ref msg, keyData);
+            Hide();
+            return true;
         }
 
         public void RefreshUi()
         {
-            SetActive(_btnBlack, _state.Coat == CatCoat.Black, BtnActiveBg);
-            SetActive(_btnOrange, _state.Coat == CatCoat.Orange, AccentOrange);
+            _autoStart = SettingsStore.IsAutoStartEnabled();
+            Invalidate(true);
+        }
 
-            SetActive(_btnCompanion, _state.Mode == FollowMode.Companion, BtnActiveBg);
-            SetActive(_btnSticky, _state.Mode == FollowMode.Sticky, BtnActiveBg);
-
-            SetActive(_btnSmall, Math.Abs(_state.Scale - 0.75f) < 0.05f, BtnActiveBg);
-            SetActive(_btnNormal, Math.Abs(_state.Scale - 1.0f) < 0.05f, BtnActiveBg);
-            SetActive(_btnLarge, Math.Abs(_state.Scale - 1.35f) < 0.05f, BtnActiveBg);
-
-            _btnSound.Text = _state.SoundEnabled ? "喵声：开启" : "喵声：已静音";
-            SetActive(_btnSound, _state.SoundEnabled, BtnActiveBg);
-
-            bool vis = _getVisible();
-            _btnVisible.Text = vis ? "小猫：显示中" : "小猫：已隐藏";
-            SetActive(_btnVisible, vis, BtnActiveBg);
-
-            SetActive(_btnBones, _state.ShowBones, BtnActiveBg);
-            SetActive(_btnAutoStart, SettingsStore.IsAutoStartEnabled(), BtnActiveBg);
-            SetActive(_btnHud, _getDebugHud(), BtnActiveBg);
+        public bool ContainsScreenPoint(Point point)
+        {
+            if (!Bounds.Contains(point)) return false;
+            return Region == null || Region.IsVisible(point.X - Left, point.Y - Top);
         }
 
         public void ShowNearCursor()
         {
+            Point cursor = Cursor.Position;
+            LayoutAt(cursor);
             RefreshUi();
-            Point cur = Cursor.Position;
-            Screen scr = Screen.FromPoint(cur);
-            Rectangle wa = scr.WorkingArea;
-
-            int x = cur.X - Width / 2;
-            int y = cur.Y - Height - 12;
-
-            if (x + Width > wa.Right - 10) x = wa.Right - Width - 10;
-            if (x < wa.Left + 10) x = wa.Left + 10;
-            if (y < wa.Top + 10) y = cur.Y + 16;
-            if (y + Height > wa.Bottom - 10) y = wa.Bottom - Height - 10;
-
-            Location = new Point(x, y);
-            Show();
+            Rectangle area = Screen.FromPoint(cursor).WorkingArea;
+            int x = cursor.X - Width / 2;
+            int y = cursor.Y - Height - Px(10);
+            if (y < area.Top + 10) y = cursor.Y + Px(12);
+            Location = new Point(Math.Max(area.Left + 10, Math.Min(x, area.Right - Width - 10)),
+                Math.Max(area.Top + 10, Math.Min(y, area.Bottom - Height - 10)));
+            if (!Visible) Show();
             Activate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _renderer.Dispose();
+            base.Dispose(disposing);
         }
     }
 }

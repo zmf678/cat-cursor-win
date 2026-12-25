@@ -28,6 +28,19 @@ namespace CatCursorWin
 
     internal sealed class MouseTracker : IDisposable
     {
+        // Publish one immutable press to the UI thread. Never run UI code in the hook.
+        internal sealed class ButtonPress
+        {
+            internal readonly System.Drawing.Point Position;
+
+            internal ButtonPress(IntPtr data)
+            {
+                Position = new System.Drawing.Point(Marshal.ReadInt32(data), Marshal.ReadInt32(data, 4));
+            }
+        }
+
+        internal volatile ButtonPress LastPress;
+
         private IntPtr _hookId = IntPtr.Zero;
         private readonly NativeMethods.LowLevelMouseProc _hookProc;
         private Thread _hookThread;
@@ -38,12 +51,12 @@ namespace CatCursorWin
         private readonly Stopwatch _clock = Stopwatch.StartNew();
 
         private volatile bool _hookLeftHeld;
-        private volatile bool _pendingLeftClick;
-        private volatile bool _pendingRightClick;
-        private volatile bool _pendingMiddleClick;
+        private int _pendingLeftClick;
+        private int _pendingRightClick;
+        private int _pendingMiddleClick;
         private int _pendingScrollDelta;
 
-        // Universal GetAsyncKeyState edge detector (works even on Administrator / UIPI elevated windows!)
+        // Polling fallback on desktops where Windows permits it.
         private bool _prevLeftAsync;
         private bool _prevRightAsync;
         private bool _prevMiddleAsync;
@@ -125,7 +138,7 @@ namespace CatCursorWin
                         if ((flags & NativeMethods.RI_MOUSE_LEFT_BUTTON_DOWN) != 0)
                         {
                             _hookLeftHeld = true;
-                            _pendingLeftClick = true;
+                            Interlocked.Exchange(ref _pendingLeftClick, 1);
                             DebugClickCount++;
                         }
                         if ((flags & NativeMethods.RI_MOUSE_LEFT_BUTTON_UP) != 0)
@@ -134,12 +147,12 @@ namespace CatCursorWin
                         }
                         if ((flags & NativeMethods.RI_MOUSE_RIGHT_BUTTON_DOWN) != 0)
                         {
-                            _pendingRightClick = true;
+                            Interlocked.Exchange(ref _pendingRightClick, 1);
                             DebugClickCount++;
                         }
                         if ((flags & NativeMethods.RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0)
                         {
-                            _pendingMiddleClick = true;
+                            Interlocked.Exchange(ref _pendingMiddleClick, 1);
                             DebugClickCount++;
                         }
                         if ((flags & NativeMethods.RI_MOUSE_WHEEL) != 0)
@@ -222,10 +235,15 @@ namespace CatCursorWin
             if (nCode >= 0)
             {
                 int msg = wParam.ToInt32();
+                if (msg == NativeMethods.WM_LBUTTONDOWN || msg == NativeMethods.WM_RBUTTONDOWN ||
+                    msg == NativeMethods.WM_MBUTTONDOWN || msg == NativeMethods.WM_XBUTTONDOWN)
+                {
+                    LastPress = new ButtonPress(lParam);
+                }
                 if (msg == NativeMethods.WM_LBUTTONDOWN)
                 {
                     _hookLeftHeld = true;
-                    _pendingLeftClick = true;
+                    Interlocked.Exchange(ref _pendingLeftClick, 1);
                 }
                 else if (msg == NativeMethods.WM_LBUTTONUP)
                 {
@@ -233,11 +251,11 @@ namespace CatCursorWin
                 }
                 else if (msg == NativeMethods.WM_RBUTTONDOWN)
                 {
-                    _pendingRightClick = true;
+                    Interlocked.Exchange(ref _pendingRightClick, 1);
                 }
                 else if (msg == NativeMethods.WM_MBUTTONDOWN)
                 {
-                    _pendingMiddleClick = true;
+                    Interlocked.Exchange(ref _pendingMiddleClick, 1);
                 }
                 else if (msg == NativeMethods.WM_MOUSEWHEEL)
                 {
@@ -314,17 +332,14 @@ namespace CatCursorWin
                 _lastShakeGentleTime = now;
             }
 
-            // Combine WH_MOUSE_LL hook clicks + GetAsyncKeyState edge detection (works across ALL apps incl. Admin windows)
+            // Combine WH_MOUSE_LL hook clicks + GetAsyncKeyState edge detection
             bool leftAsync = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_LBUTTON) & 0x8000) != 0;
             bool rightAsync = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_RBUTTON) & 0x8000) != 0;
             bool middleAsync = (NativeMethods.GetAsyncKeyState(NativeMethods.VK_MBUTTON) & 0x8000) != 0;
 
-            bool hookL = _pendingLeftClick;
-            _pendingLeftClick = false;
-            bool hookR = _pendingRightClick;
-            _pendingRightClick = false;
-            bool hookM = _pendingMiddleClick;
-            _pendingMiddleClick = false;
+            bool hookL = Interlocked.Exchange(ref _pendingLeftClick, 0) != 0;
+            bool hookR = Interlocked.Exchange(ref _pendingRightClick, 0) != 0;
+            bool hookM = Interlocked.Exchange(ref _pendingMiddleClick, 0) != 0;
 
             bool edgeL = leftAsync && !_prevLeftAsync;
             bool edgeR = rightAsync && !_prevRightAsync;

@@ -7,7 +7,7 @@ using System.Drawing.Text;
 
 namespace CatCursorWin
 {
-    internal sealed class CatRenderer : IDisposable
+    internal sealed partial class CatRenderer : IDisposable
     {
         public const int CanvasSize = 220;
         private const float StickerStroke = 2.8f;
@@ -100,6 +100,12 @@ namespace CatCursorWin
 
                 DrawSoftGroundShadow(g, state);
 
+                if (state.Coat == CatCoat.Doro)
+                {
+                    DrawDoro(g, state);
+                    return;
+                }
+
                 switch (state.Action)
                 {
                     case CatAction.Sleep:
@@ -122,13 +128,9 @@ namespace CatCursorWin
                         DrawSleekSittingCat(g, state, state.Action == CatAction.Load);
                         break;
                     case CatAction.LeftClick:
-                        DrawClickPawCat(g, state, true, false);
-                        break;
                     case CatAction.RightClick:
-                        DrawClickPawCat(g, state, false, true);
-                        break;
                     case CatAction.MiddleClick:
-                        DrawClickPawCat(g, state, true, true);
+                        DrawClick(g, state);
                         break;
                     case CatAction.Drag:
                         DrawDragPounceCat(g, state);
@@ -152,7 +154,7 @@ namespace CatCursorWin
                 if (state.MeowBubbleTimer > 0f || state.Action == CatAction.Meow)
                 {
                     float alpha = state.Action == CatAction.Meow ? 1f : Math.Min(1f, state.MeowBubbleTimer * 2.5f);
-                    DrawMinimalMeowBubble(g, alpha, state.TotalTime);
+                    DrawMinimalMeowBubble(g, alpha, state.TotalTime, state.IsClicking ? -33f : 0f);
                 }
 
                 if (state.ShowBones)
@@ -194,13 +196,11 @@ namespace CatCursorWin
                 w = 34f - curl * 6f - rollHop * 0.8f;
                 h = 8.5f - rollHop * 0.25f;
             }
-            else if (state.Action == CatAction.LeftClick || state.Action == CatAction.RightClick || state.Action == CatAction.MiddleClick)
+            else if (state.IsClicking)
             {
-                float u = state.ClickProgress;
-                float hop = (u > 0.12f && u < 0.72f) ? (float)Math.Sin(((u - 0.12f) / 0.60f) * Math.PI) : 0f;
-                float scaleHop = state.Action == CatAction.MiddleClick ? 9f : 5f;
-                w = 35f - hop * scaleHop * 0.6f;
-                h = 9.2f - hop * 1.4f;
+                float air = state.Action == CatAction.MiddleClick ? JumpArc(state.ClickProgress) : 0f;
+                w = (state.Action == CatAction.LeftClick ? 51f : 37f) - air * 14f;
+                h = 10f - air * 4f;
             }
             else if (state.Action == CatAction.Sit || state.Action == CatAction.Load ||
                      state.Action == CatAction.ShakeGently || state.Action == CatAction.Meow)
@@ -523,177 +523,6 @@ namespace CatCursorWin
             g.Restore(st);
         }
 
-        // ==================== 3. FLUID MULTI-PHASE CLICK PAW ANIMATIONS ====================
-        private void DrawClickPawCat(Graphics g, CatState state, bool leftPaw, bool rightPaw)
-        {
-            GraphicsState st = g.Save();
-            float u = state.ClickProgress; // 0.0 -> 1.0
-
-            // Stage 1 (0.00..0.16): clear anticipation crouch down
-            // Stage 2 (0.16..0.64): spring hop + big expressive paw swat / wave arc + click ripple
-            // Stage 3 (0.64..1.00): soft landing squash rebound & smooth settle
-            float dip = u < 0.16f
-                ? (float)Math.Sin((u / 0.16f) * Math.PI * 0.5f)
-                : (1f - SmoothStep(0.16f, 0.26f, u));
-            float hopArc = (u > 0.12f && u < 0.72f)
-                ? (float)Math.Sin(((u - 0.12f) / 0.60f) * Math.PI)
-                : 0f;
-            float landRebound = (u > 0.68f && u < 0.92f)
-                ? (float)Math.Sin(((u - 0.68f) / 0.24f) * Math.PI)
-                : 0f;
-
-            float hopPeak = (leftPaw && rightPaw) ? 14.5f : 9.0f;
-            float hop = hopArc * hopPeak - dip * 4.2f - landRebound * 2.2f;
-
-            // Extra expressive squash/stretch synchronized with the 3 stages
-            float stageSX = 1f + dip * 0.14f - hopArc * 0.08f + landRebound * 0.10f;
-            float stageSY = 1f - dip * 0.15f + hopArc * 0.10f - landRebound * 0.11f;
-
-            // Smooth paw extension envelope & clear swat / wave arc
-            float raiseEnv = SmoothStep(0.10f, 0.28f, u) * (1f - SmoothStep(0.68f, 0.96f, u));
-            float swatWave = (u > 0.24f && u < 0.68f)
-                ? (float)Math.Sin(((u - 0.24f) / 0.44f) * Math.PI * (rightPaw ? 2.0f : 1.15f))
-                : 0f;
-
-            float leanDir = leftPaw && !rightPaw ? -1f : (!leftPaw && rightPaw ? 1f : 0f);
-            float bodyTilt = leanDir * (raiseEnv * 11.0f + swatWave * 5.0f);
-            float headTilt = leanDir * (raiseEnv * 6.5f);
-
-            g.ScaleTransform(state.SquashX * stageSX, state.SquashY * stageSY);
-            g.TranslateTransform(leanDir * raiseEnv * 3.2f, -hop);
-            g.RotateTransform(bodyTilt);
-
-            PointF[] bodyPts = new PointF[]
-            {
-                new PointF(0f, -6.5f),
-                new PointF(0f, -14f),
-                new PointF(0f, -21.5f),
-                new PointF(0f, -27.5f)
-            };
-            float[] bodyR = new float[] { 11.4f, 10.4f, 8.5f, 6.2f };
-            float headY = -34.8f - raiseEnv * 1.8f + dip * 2.0f;
-
-            // Articulated arm path: resting -> coiled anticipation -> high dramatic swat / double-wave!
-            PointF lRestMid = new PointF(-6.8f, -14f);
-            PointF lRestTip = new PointF(-5.4f, -2.8f);
-            PointF lHighMid = new PointF(-16.5f, -26.5f - swatWave * 4.5f);
-            PointF lHighTip = new PointF(-24.5f - swatWave * 3.0f, -38.5f + swatWave * 11.5f);
-
-            PointF rRestMid = new PointF(6.8f, -14f);
-            PointF rRestTip = new PointF(5.4f, -2.8f);
-            PointF rHighMid = new PointF(17.0f, -27.0f - swatWave * 4.0f);
-            PointF rHighTip = new PointF(25.5f + swatWave * 3.5f, -39.5f + swatWave * 9.5f);
-
-            PointF[] lArmPts = leftPaw
-                ? new PointF[] { new PointF(-7.8f, -20.5f), Lerp(lRestMid, lHighMid, raiseEnv), Lerp(lRestTip, lHighTip, raiseEnv) }
-                : new PointF[] { new PointF(-6.2f, -15f), lRestTip };
-            float[] lArmR = leftPaw ? new float[] { 3.3f, 2.7f, 2.3f } : new float[] { 3.0f, 2.5f };
-
-            PointF[] rArmPts = rightPaw
-                ? new PointF[] { new PointF(7.8f, -20.5f), Lerp(rRestMid, rHighMid, raiseEnv), Lerp(rRestTip, rHighTip, raiseEnv) }
-                : new PointF[] { new PointF(6.2f, -15f), rRestTip };
-            float[] rArmR = rightPaw ? new float[] { 3.3f, 2.7f, 2.3f } : new float[] { 3.0f, 2.5f };
-
-            // Expressive follow-through tail flick
-            float tailSide = rightPaw && !leftPaw ? -1f : 1f;
-            float tailFlick = (float)Math.Sin(u * Math.PI * 1.5f) * 7.5f;
-            PointF[] tailPts = new PointF[]
-            {
-                new PointF(9f * tailSide, -6f),
-                new PointF(18.0f * tailSide, -8.5f - tailFlick * 0.25f),
-                new PointF(23.0f * tailSide, -18.5f - tailFlick * 0.6f),
-                new PointF((18.0f + tailFlick * 0.4f) * tailSide, -28.0f - tailFlick * 0.45f)
-            };
-            float[] tailR = new float[] { 3.2f, 2.7f, 2.3f, 1.8f };
-
-            float footLift = Math.Max(0f, hop * 0.32f);
-            float earPerk = raiseEnv * 2.4f - dip * 1.6f;
-
-            using (GraphicsPath bodyPath = CreateTaperedRibbon(bodyPts, bodyR))
-            using (GraphicsPath tailPath = CreateTaperedRibbon(tailPts, tailR))
-            using (GraphicsPath armL = CreateTaperedRibbon(lArmPts, lArmR))
-            using (GraphicsPath armR = CreateTaperedRibbon(rArmPts, rArmR))
-            using (GraphicsPath footL = CreateTaperedRibbon(new PointF[] { new PointF(-6.2f, -7.5f), new PointF(-7.8f, -1.8f + footLift * 0.4f) }, new float[] { 3.3f, 2.6f }))
-            using (GraphicsPath footR = CreateTaperedRibbon(new PointF[] { new PointF(6.2f, -7.5f), new PointF(7.8f, -1.8f + footLift * 0.4f) }, new float[] { 3.3f, 2.6f }))
-            using (GraphicsPath earL = CreateSmoothEar(new PointF(-10.5f, headY - 2.5f), new PointF(-12.2f, headY - 17.8f - earPerk), new PointF(-2.0f, headY - 9.0f)))
-            using (GraphicsPath earR = CreateSmoothEar(new PointF(2.0f, headY - 9.0f), new PointF(12.2f, headY - 17.8f - earPerk), new PointF(10.5f, headY - 2.5f)))
-            using (GraphicsPath headPath = new GraphicsPath())
-            {
-                headPath.AddEllipse(-11.6f, headY - 9.6f, 23.2f, 19.2f);
-
-                PaintWhiteOutline(g, tailPath);
-                PaintWhiteOutline(g, footL);
-                PaintWhiteOutline(g, footR);
-                PaintWhiteOutline(g, bodyPath);
-                PaintWhiteOutline(g, armL);
-                PaintWhiteOutline(g, armR);
-                PaintWhiteOutline(g, earL);
-                PaintWhiteOutline(g, earR);
-                PaintWhiteOutline(g, headPath);
-
-                SolidBrush bb = CoatBrush(state.Coat);
-                g.FillPath(bb, tailPath);
-                g.FillPath(bb, footL);
-                g.FillPath(bb, footR);
-                g.FillPath(bb, bodyPath);
-                if (state.Coat == CatCoat.Orange)
-                {
-                    g.FillEllipse(_orangeCreamBrush, -6.2f, -24f, 12.4f, 16f);
-                }
-                g.FillPath(bb, armL);
-                g.FillPath(bb, armR);
-                g.FillPath(bb, earL);
-                g.FillPath(bb, earR);
-                g.FillPath(bb, headPath);
-                if (state.Coat == CatCoat.Orange)
-                {
-                    DrawMinimalForeheadStripes(g, 0f, headY - 7.8f);
-                }
-            }
-
-            // Vivid animated paw-swat swoosh arc + expanding click ripple ring!
-            if (u > 0.18f && u < 0.68f)
-            {
-                float p = (u - 0.18f) / 0.50f;
-                float sparkAlpha = (float)Math.Sin(p * Math.PI);
-                int sa = (int)(sparkAlpha * 235f);
-                using (Pen swooshWhite = new Pen(Color.FromArgb(sa, 255, 255, 255), 3.6f))
-                using (Pen swooshGold = new Pen(Color.FromArgb(sa, 248, 204, 82), 1.9f))
-                {
-                    swooshWhite.StartCap = LineCap.Round;
-                    swooshWhite.EndCap = LineCap.Round;
-                    swooshGold.StartCap = LineCap.Round;
-                    swooshGold.EndCap = LineCap.Round;
-
-                    if (leftPaw)
-                    {
-                        g.DrawArc(swooshWhite, -36f, -47f, 20f, 22f, 150, 88);
-                        g.DrawArc(swooshGold, -36f, -47f, 20f, 22f, 150, 88);
-                        // Expanding click ripple at paw strike point
-                        float rr = 3.0f + p * 8.5f;
-                        g.DrawEllipse(swooshWhite, -26f - rr, -31f - rr, rr * 2f, rr * 2f);
-                        g.DrawEllipse(swooshGold, -26f - rr, -31f - rr, rr * 2f, rr * 2f);
-                    }
-                    if (rightPaw)
-                    {
-                        g.DrawArc(swooshWhite, 16f, -47f, 20f, 22f, -58, 88);
-                        g.DrawArc(swooshGold, 16f, -47f, 20f, 22f, -58, 88);
-                        float rr = 3.0f + p * 8.5f;
-                        g.DrawEllipse(swooshWhite, 26f - rr, -32f - rr, rr * 2f, rr * 2f);
-                        g.DrawEllipse(swooshGold, 26f - rr, -32f - rr, rr * 2f, rr * 2f);
-                    }
-                }
-            }
-
-            GraphicsState faceSt = g.Save();
-            g.TranslateTransform(0f, headY + 0.5f);
-            g.RotateTransform(headTilt);
-            DrawSignatureEyes(g, state.Coat, 0f, 0f, 4.8f, state.LookX * 0.4f, -0.18f, false, (leftPaw && rightPaw) || (u > 0.22f && u < 0.54f), true, false, 1f);
-            g.Restore(faceSt);
-
-            g.Restore(st);
-        }
-
         // ==================== 4. DRAG POUNCE ====================
         private void DrawDragPounceCat(Graphics g, CatState state)
         {
@@ -737,6 +566,8 @@ namespace CatCursorWin
                 g.FillPath(bb, hLeg2);
                 g.FillPath(bb, fLeg2);
                 g.FillPath(bb, bodyPath);
+                if (state.Coat == CatCoat.Orange)
+                    DrawOrangeTorso(g, bodyPath, spinePts[0], spinePts[1], spinePts[2]);
                 g.FillPath(bb, fLeg1);
                 g.FillPath(bb, earL);
                 g.FillPath(bb, earR);
@@ -1230,17 +1061,45 @@ namespace CatCursorWin
             g.DrawLine(_orangeStripeThinPen, hx + 3.2f, topY + 0.6f, hx + 2.3f, topY + 3.6f);
         }
 
+        // Anchor the tabby pattern to the current pose, including the transition between
+        // a horizontal back and the two flanks visible when the cat sits or jumps.
+        private void DrawOrangeTorso(Graphics g, GraphicsPath torso, PointF hip, PointF waist, PointF chest)
+        {
+            GraphicsState clip = g.Save();
+            g.SetClip(torso, CombineMode.Intersect);
+            float side = SmoothStep(4f, 13f, Math.Abs(chest.X - hip.X));
+            if (side > 0f)
+            {
+                PointF a = Lerp(hip, waist, 0.5f);
+                PointF b = Lerp(waist, chest, 0.55f);
+                DrawBackStripe(g, a, 10f * side);
+                DrawBackStripe(g, waist, 11f * side);
+                DrawBackStripe(g, b, 10f * side);
+            }
+            if (side < 1f)
+            {
+                for (int row = 0; row < 2; row++)
+                {
+                    PointF center = Lerp(hip, chest, 0.12f + 0.39f * row);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        float outer = center.X + sign * (10f - row);
+                        g.DrawLine(_orangeStripePen, outer, center.Y - 0.7f,
+                            outer - sign * (4.3f - row * 0.5f) * (1f - side), center.Y + 0.6f);
+                    }
+                }
+            }
+            g.Restore(clip);
+        }
+
+        private void DrawBackStripe(Graphics g, PointF center, float length)
+        {
+            g.DrawLine(_orangeStripePen, center.X, center.Y - 8f, center.X, center.Y - 8f + length);
+        }
+
         private void DrawRiggedOrangeMarkings(Graphics g, CatRig rig, GraphicsPath torsoPath, GraphicsPath tailPath)
         {
-            GraphicsState st = g.Save();
-            g.SetClip(torsoPath, CombineMode.Intersect);
-            PointF m1 = Lerp(rig.Pelvis, rig.Waist, 0.5f);
-            PointF m2 = rig.Waist;
-            PointF m3 = Lerp(rig.Waist, rig.Chest, 0.55f);
-            g.DrawLine(_orangeStripePen, m1.X, m1.Y - 8f, m1.X, m1.Y + 2f);
-            g.DrawLine(_orangeStripePen, m2.X, m2.Y - 8f, m2.X, m2.Y + 3f);
-            g.DrawLine(_orangeStripePen, m3.X, m3.Y - 8f, m3.X, m3.Y + 2f);
-            g.Restore(st);
+            DrawOrangeTorso(g, torsoPath, rig.Pelvis, rig.Waist, rig.Chest);
 
             GraphicsState st2 = g.Save();
             g.SetClip(tailPath, CombineMode.Intersect);
@@ -1279,12 +1138,12 @@ namespace CatCursorWin
             }
         }
 
-        private void DrawMinimalMeowBubble(Graphics g, float alpha, float time)
+        private void DrawMinimalMeowBubble(Graphics g, float alpha, float time, float offsetY)
         {
             int a = (int)Math.Max(0, Math.Min(255, alpha * 255f));
             float bob = (float)Math.Sin(time * 8f) * 1.2f;
             float bx = -9f;
-            RectangleF rect = new RectangleF(bx - 27f, -66f + bob, 54f, 17f);
+            RectangleF rect = new RectangleF(bx - 27f, -66f + bob + offsetY, 54f, 17f);
 
             using (GraphicsPath path = CreateRoundedRect(rect, 8.5f))
             using (SolidBrush bg = new SolidBrush(Color.FromArgb(a, 255, 255, 255)))

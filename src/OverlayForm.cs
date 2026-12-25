@@ -25,10 +25,14 @@ namespace CatCursorWin
         private readonly NotifyIcon _trayIcon;
         private Icon _currentIcon;
         private SettingsPopupForm _settingsPopup;
+        private MouseTracker.ButtonPress _lastPopupPress;
+        private MouseTracker.ButtonPress _dismissedBy;
+        private MouseButtons _popupButtons;
         private bool _catVisible = true;
 
         private ToolStripMenuItem _miBlack;
         private ToolStripMenuItem _miOrange;
+        private ToolStripMenuItem _miDoro;
         private ToolStripMenuItem _miCompanion;
         private ToolStripMenuItem _miSticky;
         private ToolStripMenuItem _miScaleSmall;
@@ -41,8 +45,12 @@ namespace CatCursorWin
         private ToolStripMenuItem _miAutoStart;
         private bool _debugHud;
 
-        public OverlayForm()
+        private readonly EventWaitHandle _showSettings;
+        private double _nextSettingsCheck;
+
+        public OverlayForm(EventWaitHandle showSettings)
         {
+            _showSettings = showSettings;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
@@ -59,7 +67,7 @@ namespace CatCursorWin
             Icon = _currentIcon;
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _currentIcon;
-            _trayIcon.Text = "Cat Cursor Win v2.2（单击打开快捷设置）";
+            _trayIcon.Text = "Cat Cursor Win · 单击打开快捷设置";
             _trayIcon.Visible = true;
             _trayIcon.ContextMenuStrip = BuildTrayMenu();
             _trayIcon.MouseClick += OnTrayMouseClick;
@@ -78,6 +86,7 @@ namespace CatCursorWin
                 ToggleAutoStart,
                 Demo,
                 delegate { Close(); });
+            _settingsPopup.VisibleChanged += OnPopupVisibilityChanged;
 
             RefreshMenuChecks();
 
@@ -140,15 +149,54 @@ namespace CatCursorWin
 
             _trayIcon.ShowBalloonTip(
                 2200,
-                "Cat Cursor Win v2.2 已启动",
-                "点击右下角托盘里的猫猫图标即可打开快捷设置面板（换皮肤、静音、调尺寸、动作试玩）。",
+                "Cat Cursor Win v2.4 已启动",
+                "单击托盘猫猫图标或再次运行程序，打开快捷设置和动作试玩。",
                 ToolTipIcon.None);
+        }
+
+        private void OnPopupVisibilityChanged(object sender, EventArgs e)
+        {
+            MouseTracker.ButtonPress press = _mouse.LastPress;
+            if (_settingsPopup.Visible)
+            {
+                _lastPopupPress = press;
+                _dismissedBy = null;
+                _popupButtons = Control.MouseButtons;
+            }
+            else if (press != null && press != _lastPopupPress && !_settingsPopup.ContainsScreenPoint(press.Position))
+            {
+                // A tray press can deactivate the panel before NotifyIcon sends MouseClick on release.
+                _dismissedBy = press;
+            }
+        }
+
+        private void DismissOnOutsideClick()
+        {
+            MouseTracker.ButtonPress press = _mouse.LastPress;
+            MouseButtons buttons = Control.MouseButtons;
+            bool down = (buttons & ~_popupButtons) != 0;
+            _popupButtons = buttons;
+            if (press != _lastPopupPress)
+            {
+                if (!_settingsPopup.ContainsScreenPoint(press.Position)) _settingsPopup.Hide();
+                else _lastPopupPress = press;
+            }
+            else if (down && !_settingsPopup.ContainsScreenPoint(Cursor.Position))
+            {
+                // Polling fallback if the hook is unavailable.
+                _settingsPopup.Hide();
+            }
         }
 
         private void OnTrayMouseClick(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
             {
+                if (_dismissedBy != null && _dismissedBy == _mouse.LastPress)
+                {
+                    _dismissedBy = null;
+                    return;
+                }
                 if (_settingsPopup.Visible)
                 {
                     _settingsPopup.Hide();
@@ -207,6 +255,19 @@ namespace CatCursorWin
                 if (dt <= 0f) dt = 0.0083f;
                 if (dt > 0.05f) dt = 0.05f;
 
+                // Relaunch opens settings even when the icon is in the tray overflow.
+                if (now >= _nextSettingsCheck)
+                {
+                    _nextSettingsCheck = now + 0.2;
+                    if (_showSettings.WaitOne(0))
+                    {
+                        _trayIcon.Visible = false;
+                        _trayIcon.Visible = true;
+                        _settingsPopup.ShowNearCursor();
+                    }
+                }
+
+                if (_settingsPopup.Visible) DismissOnOutsideClick();
                 if (!_catVisible)
                 {
                     return;
@@ -234,6 +295,18 @@ namespace CatCursorWin
 
                 int winX = (int)Math.Round(_state.X - CatRenderer.CanvasSize * 0.5f);
                 int winY = (int)Math.Round(_state.Y - CatRenderer.CanvasSize * 0.70f);
+                // Keep the companion beside the panel instead of obscuring the controls.
+                if (_settingsPopup.Visible && _settingsPopup.ContainsScreenPoint(new Point((int)snap.CursorX, (int)snap.CursorY)))
+                {
+                    Rectangle panel = _settingsPopup.Bounds;
+                    Rectangle area = Screen.FromRectangle(panel).WorkingArea;
+                    int mid = CatRenderer.CanvasSize / 2;
+                    int gap = (int)(64 * _state.Scale);
+                    bool left = panel.Left - area.Left >= area.Right - panel.Right;
+                    winX = (left ? panel.Left - gap : panel.Right + gap) - mid;
+                    winY = Math.Max(area.Top, Math.Min(area.Bottom - CatRenderer.CanvasSize,
+                        (int)snap.CursorY - mid));
+                }
                 _surface.Present(Handle, winX, winY);
 
                 if (now - _lastTopmostSec > 1.5)
@@ -271,8 +344,10 @@ namespace CatCursorWin
 
             _miBlack = new ToolStripMenuItem("黑猫 (Black cat)", null, delegate { SetCoat(CatCoat.Black); });
             _miOrange = new ToolStripMenuItem("橘猫 (Orange cat)", null, delegate { SetCoat(CatCoat.Orange); });
+            _miDoro = new ToolStripMenuItem("Doro · 粉色玫瑰", null, delegate { SetCoat(CatCoat.Doro); });
             menu.Items.Add(_miBlack);
             menu.Items.Add(_miOrange);
+            menu.Items.Add(_miDoro);
             menu.Items.Add(new ToolStripSeparator());
 
             _miCompanion = new ToolStripMenuItem("陪伴追随模式（推荐）", null, delegate { SetMode(FollowMode.Companion); });
@@ -281,7 +356,7 @@ namespace CatCursorWin
             menu.Items.Add(_miSticky);
             menu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem miSize = new ToolStripMenuItem("小猫尺寸");
+            ToolStripMenuItem miSize = new ToolStripMenuItem("角色尺寸");
             _miScaleSmall = new ToolStripMenuItem("小 (0.75x)", null, delegate { SetScale(0.75f); });
             _miScaleNormal = new ToolStripMenuItem("标准 (1.0x)", null, delegate { SetScale(1.0f); });
             _miScaleLarge = new ToolStripMenuItem("大 (1.35x)", null, delegate { SetScale(1.35f); });
@@ -291,9 +366,9 @@ namespace CatCursorWin
             menu.Items.Add(miSize);
 
             ToolStripMenuItem miDemo = new ToolStripMenuItem("互动动作演示");
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("左键拍爪 (Left click)", null, delegate { Demo(CatAction.LeftClick); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("右键挥爪 (Right click)", null, delegate { Demo(CatAction.RightClick); }));
-            miDemo.DropDownItems.Add(new ToolStripMenuItem("中键双爪跳 (Middle click)", null, delegate { Demo(CatAction.MiddleClick); }));
+            miDemo.DropDownItems.Add(new ToolStripMenuItem("左键扑拍 (Left click)", null, delegate { Demo(CatAction.LeftClick); }));
+            miDemo.DropDownItems.Add(new ToolStripMenuItem("右键爱心招手 (Right click)", null, delegate { Demo(CatAction.RightClick); }));
+            miDemo.DropDownItems.Add(new ToolStripMenuItem("中键星星跳 (Middle click)", null, delegate { Demo(CatAction.MiddleClick); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("拖拽扑抓 (Drag)", null, delegate { Demo(CatAction.Drag); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("滚轮翻滚 (Scroll)", null, delegate { Demo(CatAction.Scroll); }));
             miDemo.DropDownItems.Add(new ToolStripMenuItem("加载转圈 (Load)", null, delegate { Demo(CatAction.Load); }));
@@ -313,7 +388,7 @@ namespace CatCursorWin
             _miDebugHud = new ToolStripMenuItem("调试状态显示 (HUD)", null, delegate { ToggleDebugHud(); });
             menu.Items.Add(_miDebugHud);
 
-            _miVisible = new ToolStripMenuItem("显示小猫", null, delegate { ToggleVisible(); });
+            _miVisible = new ToolStripMenuItem("显示角色", null, delegate { ToggleVisible(); });
             menu.Items.Add(_miVisible);
 
             _miAutoStart = new ToolStripMenuItem("开机自动启动", null, delegate { ToggleAutoStart(); });
@@ -409,6 +484,7 @@ namespace CatCursorWin
         {
             _miBlack.Checked = _state.Coat == CatCoat.Black;
             _miOrange.Checked = _state.Coat == CatCoat.Orange;
+            _miDoro.Checked = _state.Coat == CatCoat.Doro;
             _miCompanion.Checked = _state.Mode == FollowMode.Companion;
             _miSticky.Checked = _state.Mode == FollowMode.Sticky;
             _miScaleSmall.Checked = Math.Abs(_state.Scale - 0.75f) < 0.05f;
@@ -438,6 +514,7 @@ namespace CatCursorWin
             }
             if (_settingsPopup != null && !_settingsPopup.IsDisposed)
             {
+                _settingsPopup.VisibleChanged -= OnPopupVisibilityChanged;
                 _settingsPopup.Close();
                 _settingsPopup.Dispose();
             }

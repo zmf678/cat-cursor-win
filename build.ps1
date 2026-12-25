@@ -11,7 +11,8 @@ if (-not (Test-Path $Csc)) {
 }
 
 # Stop existing running instance if overwriting
-Get-Process -Name CatCursorWin -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name CatCursorWin -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq $OutExe } | Stop-Process -Force
 Start-Sleep -Milliseconds 250
 
 # Generate crisp multi-size PNG-compressed .ico (16, 32, 48, 256)
@@ -111,7 +112,7 @@ $Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' | ForEach-Object { $_.Full
     /target:winexe `
     /optimize+ `
     /platform:anycpu `
-    /utf8output `
+    /codepage:65001 /utf8output `
     /win32icon:$IcoPath `
     /out:$OutExe `
     /reference:System.dll `

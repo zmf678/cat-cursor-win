@@ -31,7 +31,8 @@ namespace CatCursorWin
                     string val = raw.Substring(idx + 1).Trim();
                     if (key == "Coat")
                     {
-                        state.Coat = string.Equals(val, "Orange", StringComparison.OrdinalIgnoreCase) ? CatCoat.Orange : CatCoat.Black;
+                        state.Coat = string.Equals(val, "Doro", StringComparison.OrdinalIgnoreCase) ? CatCoat.Doro :
+                            string.Equals(val, "Orange", StringComparison.OrdinalIgnoreCase) ? CatCoat.Orange : CatCoat.Black;
                     }
                     else if (key == "Mode")
                     {
@@ -67,7 +68,7 @@ namespace CatCursorWin
                     Directory.CreateDirectory(dir);
                 }
                 string content =
-                    "Coat=" + (state.Coat == CatCoat.Orange ? "Orange" : "Black") + Environment.NewLine +
+                    "Coat=" + state.Coat.ToString() + Environment.NewLine +
                     "Mode=" + (state.Mode == FollowMode.Sticky ? "Sticky" : "Companion") + Environment.NewLine +
                     "Scale=" + state.Scale.ToString("0.00", CultureInfo.InvariantCulture) + Environment.NewLine +
                     "Sound=" + (state.SoundEnabled ? "1" : "0") + Environment.NewLine;

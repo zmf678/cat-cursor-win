@@ -430,17 +430,24 @@ namespace CatCursorWin
         private static void VerifyPanel()
         {
             var s = new CatState();
+            // A top-level window can be limited by the runner's virtual monitor.
+            // Exercise the full requested DPI even when it exceeds the work area.
+            using (var host = new Panel { Size = new Size(1400, 1112) })
             using (var paw = new PawCompanion())
             using (var form = new SettingsPopupForm(s, paw, () => true, () => false, c => s.Coat=c,
                 delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},paw.Preview,delegate{}))
             {
-                form.Location = new Point(-10000,-10000);
-                form.Opacity = 0;
                 form.TopMost = false;
-                form.Show();
+                form.TopLevel = false;
+                host.Controls.Add(form);
+                host.CreateControl();
+                form.Visible = true;
                 foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
                 {
                     form.LayoutForScale(scale);
+                    Size expected = new Size((int)Math.Round(700*scale), (int)Math.Round(556*scale));
+                    Check(form.ClientSize == expected, "Panel size " + form.ClientSize +
+                        " at " + scale + "x, expected " + expected);
                     foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })
                     {
                         s.Coat = coat;
@@ -449,7 +456,7 @@ namespace CatCursorWin
                         foreach (Control tile in form.Controls)
                         {
                             if (!tile.Visible) continue;
-                            Check(form.ClientRectangle.Contains(tile.Bounds), "Panel bounds");
+                            Check(form.ClientRectangle.Contains(tile.Bounds), "Panel bounds " + tile.Text + " " + tile.Bounds + " in " + form.ClientRectangle + " at " + scale + "x");
                             foreach (Control b in form.Controls)
                                 if (b.Visible && tile != b) Check(!b.Bounds.IntersectsWith(tile.Bounds), "Overlap " + tile.Text);
                             if (tile.AccessibleName.StartsWith("试玩")) actions++;

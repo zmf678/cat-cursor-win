@@ -1,3 +1,4 @@
+param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -107,29 +108,55 @@ $bw.Dispose(); $fs.Dispose()
 
 $LaughFile = Join-Path $Root 'assets\FrogLaugh.wav'
 $Views = Join-Path $Root "assets\FrogViews.png"
+$DoroViews = Join-Path $Root "assets\DoroViews.png"
 $PoseFile = Join-Path $Root "assets\FrogPoses.png"
 $FrameFile = Join-Path $Root "assets\FrogLaugh.png"
-$Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' | ForEach-Object { $_.FullName }
+$Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' -File -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName }
+$PawSounds = Get-ChildItem -LiteralPath (Join-Path $Root 'assets\PawCursor') -Filter '*.wav' -File | Sort-Object Name | ForEach-Object {
+    "/resource:$($_.FullName),$($_.Name)"
+}
+$PawLicense = Join-Path $Root 'PawCursor.LICENSE.txt'
+$License = Join-Path $Root 'LICENSE'
 
 & $Csc `
     /nologo `
     /target:winexe `
-    /optimize+ `
+    /unsafe /optimize+ `
     /platform:anycpu `
     /codepage:65001 /utf8output `
     "/resource:$LaughFile,CatCursorWin.FrogLaugh.wav" `
     /win32icon:$IcoPath `
     /out:$OutExe `
-    "/resource:$Views,CatCursorWin.FrogViews.png" `
+    "/resource:$Views,CatCursorWin.FrogViews.png" "/resource:$DoroViews,CatCursorWin.DoroViews.png" `
     "/resource:$PoseFile,CatCursorWin.FrogPoses.png" `
     "/resource:$FrameFile,CatCursorWin.FrogLaugh.png" `
     /reference:System.dll `
     /reference:System.Drawing.dll `
     /reference:System.Windows.Forms.dll `
+    "/resource:$PawLicense,PawCursor.LICENSE.txt" `
+    "/resource:$License,CatCursorWin.LICENSE.txt" `
+    @PawSounds `
     $Sources
 
 if ($LASTEXITCODE -ne 0) {
     throw "Compilation failed with exit code $LASTEXITCODE"
+}
+
+if ($Test) {
+    $testExe = Join-Path ([IO.Path]::GetTempPath()) ("CatCursorTests-" + [guid]::NewGuid().ToString("N") + ".exe")
+    try {
+        & $Csc /nologo /target:exe /main:CatCursorWin.CompanionTests /unsafe /optimize+ /platform:anycpu `
+            /codepage:65001 /utf8output "/out:$testExe" `
+            "/resource:$LaughFile,CatCursorWin.FrogLaugh.wav" "/resource:$Views,CatCursorWin.FrogViews.png" "/resource:$DoroViews,CatCursorWin.DoroViews.png" `
+            "/resource:$PoseFile,CatCursorWin.FrogPoses.png" "/resource:$FrameFile,CatCursorWin.FrogLaugh.png" `
+            "/resource:$PawLicense,PawCursor.LICENSE.txt" "/resource:$License,CatCursorWin.LICENSE.txt" `
+            @PawSounds @Sources (Join-Path $Root 'tests\CompanionTests.cs')
+        if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
+        & $testExe $OutExe
+        if ($LASTEXITCODE -ne 0) { throw "Regression test failed ($LASTEXITCODE)" }
+    } finally {
+        if (Test-Path -LiteralPath $testExe) { Remove-Item -LiteralPath $testExe -Force }
+    }
 }
 
 $Info = Get-Item $OutExe

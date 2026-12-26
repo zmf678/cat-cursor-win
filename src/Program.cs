@@ -21,6 +21,18 @@ namespace CatCursorWin
                 return;
             }
 
+            if (args != null && args.Length == 2 && String.Equals(args[0], "--render-doro", StringComparison.OrdinalIgnoreCase))
+            {
+                RenderDoroSheet(args[1]);
+                return;
+            }
+
+            if (args != null && args.Length == 2 && String.Equals(args[0], "--render-doro-3d", StringComparison.OrdinalIgnoreCase))
+            {
+                RenderDoroModel(args[1]);
+                return;
+            }
+
             if (NativeMethods.IsLowIntegrity())
             {
                 MessageBox.Show("Windows 正在以低完整性运行此程序，可能无法接收鼠标点击或显示托盘图标。\n\n" +
@@ -43,6 +55,63 @@ namespace CatCursorWin
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new OverlayForm(showSettings));
+            }
+        }
+
+        // Reproducible classic-view sample times from the original 1280 x 1120 pose sheet.
+        private static Bitmap NewPoseCanvas()
+        {
+            var image = new Bitmap(1280, 1120);
+            image.SetResolution(96, 96);
+            return image;
+        }
+
+        private static void RenderDoroSheet(string path)
+        {
+            using (var renderer = new CatRenderer())
+            using (var sheet = NewPoseCanvas())
+            using (var g = Graphics.FromImage(sheet))
+            {
+                g.Clear(Color.FromArgb(246,239,247));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                for (int i = 0; i < DoroReference.Actions.Length; i++)
+                {
+                    var pose = DoroReference.Reference(DoroReference.Actions[i], i == 6 ? .19f : .55f, 1.78f);
+                    pose.Scale = 2.75f;
+                    if (pose.IsClicking) pose.ClickProgress = .426f;
+                    renderer.RenderAt(g, 160 + i%4 * 320, 245 + i/4 * 280, pose);
+                }
+                sheet.Save(path, ImageFormat.Png);
+            }
+        }
+
+        private static void RenderDoroModel(string path)
+        {
+            using (var model = new Paw.Cat(6))
+            using (var image = new Bitmap(1344,612))
+            using (var g = Graphics.FromImage(image))
+            using (var font = new Font("Arial", 37, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                g.Clear(Color.White);
+                int[] anchors = { 255, 704, 1127 };
+                string[] captions = { "FRONT", "SIDE", "BACK" };
+                for (int i=0; i<3; i++)
+                {
+                    var pose = Paw.Posture.Stand();
+                    pose.biped = Paw.DoroPose.Rest();
+                    pose.yaw = -i*Math.PI/2;
+                    var save = g.Save();
+                    g.TranslateTransform(anchors[i],544);
+                    g.ScaleTransform(1/(float)Paw.DoroMesh.Unit,1/(float)Paw.DoroMesh.Unit);
+                    model.Draw(g,Paw.Cat.Doro,pose,.1);
+                    g.Restore(save);
+                    float width=g.MeasureString(captions[i],font).Width;
+                    g.DrawString(captions[i],font,Brushes.Black,anchors[i]-width*.5f,557);
+                }
+                image.Save(path,ImageFormat.Png);
             }
         }
 
@@ -88,7 +157,7 @@ namespace CatCursorWin
                 using (Font labelFont = new Font("Segoe UI", 9.0f, FontStyle.Regular))
                 using (SolidBrush ink = new SolidBrush(Color.FromArgb(255, 42, 44, 52)))
                 {
-                    g.DrawString("Cat Cursor Win v2.5  /  Cats, Doro & Milk Frog", titleFont, ink, 22f, 18f);
+                    g.DrawString("Cat Cursor Win  /  Classic companions", titleFont, ink, 22f, 18f);
 
                     StringFormat sf = new StringFormat();
                     sf.Alignment = StringAlignment.Center;

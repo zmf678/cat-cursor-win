@@ -5,9 +5,9 @@ using System.Windows.Forms;
 
 namespace CatCursorWin
 {
-    internal sealed class SettingsPopupForm : Form
+    internal sealed partial class SettingsPopupForm : Form
     {
-        private const int PanelWidth = 352, PanelHeight = 466;
+        private const int PanelWidth = 700, PanelHeight = 556;
         private static readonly Color Ink = Color.FromArgb(41, 37, 54);
         private static readonly Color Muted = Color.FromArgb(104, 99, 118);
         private static readonly Color Line = Color.FromArgb(228, 225, 234);
@@ -18,15 +18,25 @@ namespace CatCursorWin
         private float _scale;
         private bool _autoStart;
         private readonly CatState _state;
-        private Tile _sound, _voiceDemo;
-        private enum Kind { Skin, Segment, Switch, Action, Check, Exit, Close }
+        private readonly PawCompanion _paw;
+        private readonly Tile[] _demos = new Tile[15];
+        private readonly Tile[] _poses = new Tile[7];
+        private readonly Tile _posesTab;
+        private bool _showPoses;
+        private readonly Tile _sound, _turn;
+        private readonly Random _random = new Random();
+        private readonly Bitmap[] _portraits = new Bitmap[8];
+        private static readonly string[] OriginalActions =
+            { "左键", "右键", "中键", "滚轮", "拖拽", "加载", "轻晃", "猛晃", "睡觉", "喵声" };
+        private enum Kind { Skin, Shuffle, Segment, Switch, Action, Check, Exit, Close }
 
-        public SettingsPopupForm(CatState state, Func<bool> getVisible, Func<bool> getDebugHud,
+        public SettingsPopupForm(CatState state, PawCompanion paw, Func<bool> getVisible, Func<bool> getDebugHud,
             Action<CatCoat> onCoat, Action<FollowMode> onMode, Action<float> onScale,
             Action onToggleSound, Action onToggleVisible, Action onToggleBones,
             Action onToggleHud, Action onToggleAutoStart, Action<CatAction> onDemo, Action onExit)
         {
             _state = state;
+            _paw = paw;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
@@ -36,44 +46,54 @@ namespace CatCursorWin
             DoubleBuffered = true;
             AccessibleName = "Cat Cursor Win 快捷设置";
 
-            Add(Kind.Close, "收起面板", 306, 11, 30, 30, Hide);
-            string[] coats = { "黑猫", "橘猫", "Doro", "奶蛙" };
-            for (int i = 0; i < coats.Length; i++)
+            Add(Kind.Close, "收起面板", 650, 11, 30, 30, Hide);
+            for (int i = 0; i < PawCompanion.Names.Length; i++)
             {
                 CatCoat coat = (CatCoat)i;
-                Add(Kind.Skin, coats[i], 18 + i * 80, 53, 76, 84,
+                int row = i < 4 ? 79 : i < 8 ? 185 : 265;
+                Tile skin = Add(Kind.Skin, PawCompanion.Names[i], 322 + i % 4 * 91, row, 85, 74,
                     delegate { onCoat(coat); }, delegate { return state.Coat == coat; }, i);
+                skin.AccessibleName = (i < 4 ? "经典伙伴 " : "3D 伙伴 ") + skin.Text;
             }
-            Add(Kind.Segment, "陪伴追随", 113, 156, 109, 30,
+            Add(Kind.Shuffle, "随机猫咪", 599, 155, 81, 27, delegate { onCoat(state.Random3D(_random)); });
+            Add(Kind.Segment, "陪伴追随", 99, 356, 99, 32,
                 delegate { onMode(FollowMode.Companion); }, delegate { return state.Mode == FollowMode.Companion; });
-            Add(Kind.Segment, "紧贴光标", 222, 156, 109, 30,
+            Add(Kind.Segment, "紧贴光标", 198, 356, 99, 32,
                 delegate { onMode(FollowMode.Sticky); }, delegate { return state.Mode == FollowMode.Sticky; });
-            float[] scales = { 0.75f, 1.0f, 1.35f };
+            float[] scales = { .75f, 1, 1.35f };
             string[] sizes = { "0.75×", "1.0×", "1.35×" };
             for (int i = 0; i < scales.Length; i++)
             {
                 float factor = scales[i];
-                Add(Kind.Segment, sizes[i], 113 + i * 73, 200, i == 2 ? 72 : 73, 30,
-                    delegate { onScale(factor); }, delegate { return Math.Abs(state.Scale - factor) < 0.05f; });
+                Add(Kind.Segment, sizes[i], 99 + i * 66, 405, 66, 32,
+                    delegate { onScale(factor); }, delegate { return Math.Abs(state.Scale - factor) < .05f; });
             }
-
-            Add(Kind.Switch, "显示角色", 18, 245, 100, 32, onToggleVisible, getVisible);
-            _sound = Add(Kind.Switch, "喵声", 134, 245, 77, 32, onToggleSound, delegate { return state.SoundEnabled; });
-            Add(Kind.Switch, "开机自启", 230, 245, 104, 32, onToggleAutoStart, delegate { return _autoStart; });
-
-            string[] names = { "左键", "右键", "中键", "滚轮", "拖拽", "加载", "轻晃", "猛晃", "睡觉", "喵声" };
-            CatAction[] actions = { CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Scroll,
-                CatAction.Drag, CatAction.Load, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Meow };
-            for (int i = 0; i < actions.Length; i++)
+            Add(Kind.Switch, "显示角色", 20, 458, 120, 32, onToggleVisible, getVisible);
+            _posesTab = Add(Kind.Segment, "更多动作", 489, 343, 88, 27, delegate {
+                _showPoses = !_showPoses;
+                RefreshUi();
+            });
+            _turn = Add(Kind.Shuffle, "转一圈", 592, 343, 88, 27, delegate { onDemo(CatAction.Turn); });
+            _sound = Add(Kind.Switch, "互动音效", 181, 458, 119, 32, onToggleSound, delegate { return state.SoundEnabled; });
+            for (int i = 0; i < _demos.Length; i++)
             {
-                CatAction action = actions[i];
-                Tile demo = Add(Kind.Action, names[i], 18 + (i % 5) * 64, 319 + (i / 5) * 47, 60, 42,
+                CatAction action = PawCompanion.Actions[i];
+                _demos[i] = Add(Kind.Action, PawCompanion.Labels[i], 322 + i % 5 * 73, 373 + i / 5 * 43, 66, 38,
                     delegate { onDemo(action); }, null, i);
-                if (action == CatAction.Meow) _voiceDemo = demo;
             }
-            Add(Kind.Check, "显示骨骼", 18, 426, 92, 30, onToggleBones, delegate { return state.ShowBones; });
-            Add(Kind.Check, "调试 HUD", 118, 426, 100, 30, onToggleHud, getDebugHud);
-            Add(Kind.Exit, "退出", 268, 426, 66, 30, delegate { Hide(); onExit(); });
+            CatAction[] basics = { CatAction.Idle, CatAction.Walk, CatAction.Run, CatAction.Sit,
+                CatAction.LieDown, CatAction.WakeUp, CatAction.Pet };
+            string[] names = { "站立", "慢走", "奔跑", "端坐", "趴下", "伸懒腰", "摸头" };
+            for (int i=0;i<basics.Length;i++)
+            {
+                CatAction action = basics[i];
+                _poses[i] = Add(Kind.Action,names[i],322 + i%5*73,373 + i/5*43,66,38,
+                    delegate { onDemo(action); },null,16+i);
+            }
+            Add(Kind.Check, "开机自启", 19, 516, 104, 30, onToggleAutoStart, delegate { return _autoStart; });
+            Add(Kind.Check, "显示骨骼", 139, 516, 97, 30, onToggleBones, delegate { return state.ShowBones; });
+            Add(Kind.Check, "调试 HUD", 255, 516, 100, 30, onToggleHud, getDebugHud);
+            Add(Kind.Exit, "退出", 616, 516, 66, 30, delegate { Hide(); onExit(); });
 
             LayoutAt(Cursor.Position);
             RefreshUi();
@@ -95,6 +115,11 @@ namespace CatCursorWin
             float scale = Math.Min(NativeMethods.ScaleAt(cursor),
                 Math.Min((area.Width - 20f) / PanelWidth, (area.Height - 20f) / PanelHeight));
             if (Math.Abs(_scale - scale) < 0.001f) return;
+            LayoutForScale(scale);
+        }
+
+        internal void LayoutForScale(float scale)
+        {
             _scale = scale;
             SuspendLayout();
             ClientSize = new Size(Px(PanelWidth), Px(PanelHeight));
@@ -159,6 +184,12 @@ namespace CatCursorWin
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.ScaleTransform(_scale, _scale);
+            if (e.ClipRectangle.Left >= Px(18) && e.ClipRectangle.Right <= Px(302) &&
+                e.ClipRectangle.Top >= Px(53) && e.ClipRectangle.Bottom <= Px(342))
+            {
+                DrawStage(g);
+                return;
+            }
             Box(g, Color.White, 0.6f, 0.6f, PanelWidth - 1.2f, PanelHeight - 1.2f, 16, Line);
             Box(g, Rose, 18, 12, 28, 28, 9);
             using (Brush paw = new SolidBrush(Accent))
@@ -171,25 +202,49 @@ namespace CatCursorWin
             Caption(g, "v" + typeof(SettingsPopupForm).Assembly.GetName().Version.ToString(3),
                 Muted, 11, 182, 12, 45, 30, false, false, "Segoe UI");
 
-            using (Pen p = Stroke(Muted, 1.45f))
+            Caption(g, "经典伙伴", Ink, 13.5f, 322, 50, 110, 25, true, true);
+            Caption(g, "3D 伙伴", Ink, 13.5f, 322, 156, 110, 26, true, true);
+            Caption(g, "PawCursor  /  miniongk", Muted, 11.8f, 419, 156, 175, 26, false, false, "Segoe UI");
+            Caption(g, "动作试玩", Ink, 13.5f, 322, 343, 110, 27, true, true);
+            Caption(g, "跟随模式", Ink, 13, 20, 353, 76, 38, false, true);
+            Caption(g, "角色尺寸", Ink, 13, 20, 402, 76, 38, false, true);
+            Box(g, Track, 96, 353, 204, 38, 10);
+            Box(g, Track, 96, 402, 204, 38, 10);
+            using (Pen rule = new Pen(Line)) g.DrawLine(rule, 20, 507, 680, 507);
+            if (_showPoses)
+                Caption(g, "在左侧舞台移动鼠标，试试视线跟随和摸头。", Muted, 12, 322, 458, 358, 38);
+            if (!_state.Is3D)
             {
-                g.DrawPolygon(p, new PointF[] { new PointF(21,164), new PointF(34,170), new PointF(28,172),
-                    new PointF(26,178) });
-                g.DrawLine(p, 28, 172, 33, 177);
-                g.DrawLine(p, 21, 221, 33, 209);
-                g.DrawLines(p, new Point[] { new Point(21,216), new Point(21,221), new Point(26,221) });
-                g.DrawLines(p, new Point[] { new Point(28,209), new Point(33,209), new Point(33,214) });
+                string guide = _state.Coat == CatCoat.Frog ? "左键出掌  ·  右键比耶  ·  中键吐舌" :
+                    _state.Coat == CatCoat.Doro ? "左键扑星星  ·  右键送心  ·  中键弹跳" :
+                    "左键扑拍  ·  右键招手  ·  中键星星跳";
+                Caption(g, guide, Muted, 12, 322, 458, 358, 38);
             }
-            Caption(g, "跟随模式", Ink, 13, 39, 153, 70, 36, false, true);
-            Caption(g, "角色尺寸", Ink, 13, 39, 197, 70, 36, false, true);
-            Box(g, Track, 110, 153, 224, 36, 10);
-            Box(g, Track, 110, 197, 224, 36, 10);
-            using (Pen rule = new Pen(Line))
+            DrawStage(g);
+        }
+
+        private Bitmap Portrait(int index)
+        {
+            if (_portraits[index] == null)
             {
-                g.DrawLine(rule, 18, 287, 334, 287);
-                g.DrawLine(rule, 18, 419, 334, 419);
+                var image = new Bitmap(216, 150, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (Graphics g = Graphics.FromImage(image))
+                using (var cat = new Paw.Cat(3))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.TranslateTransform(index==Paw.Cat.Doro ? 110 : 94, 125);
+                    g.ScaleTransform(1.25f, 1.25f);
+                    Paw.Posture pose = Paw.Moves.Sit(1.5, false);
+                    if (index == Paw.Cat.Doro) pose=Paw.Posture.Stand();
+                    pose.yaw = -.25;
+                    pose.look.x = .2;
+                    pose.open = 1;
+                    cat.Draw(g, index, pose, 1.5);
+                }
+                _portraits[index] = image;
             }
-            Caption(g, "动作试玩", Ink, 13, 17, 288, 110, 31, true, true);
+            return _portraits[index];
         }
 
         private sealed class Tile : Button
@@ -209,11 +264,11 @@ namespace CatCursorWin
                 _kind = kind;
                 _selected = selected;
                 _index = index;
-                if (kind == Kind.Skin)
+                if (kind == Kind.Skin && index < 4)
                 {
                     _pose = new CatState { Coat = (CatCoat)index, Facing = -1, HeadingRad = 2.72f,
                         Action = _index >= 2 ? CatAction.Idle : CatAction.Sit, TotalTime = 1, ActionTime = 1 };
-                    _pose.Scale = _index == 3 ? 0.61f : _index == 2 ? 0.78f : 0.76f;
+                    _pose.Scale = _index == 3 ? .49f : _index == 2 ? .73f : .69f;
                     _pose.Rig.BuildLocomotionPose(_pose.HeadingRad, 0, 0, 0, 1, 1, 1);
                 }
                 LogicalBounds = bounds;
@@ -244,7 +299,7 @@ namespace CatCursorWin
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 float w = LogicalBounds.Width, h = LogicalBounds.Height;
                 g.ScaleTransform(Width / w, Height / h);
-                g.Clear(_kind == Kind.Segment ? Track : Color.White);
+                g.Clear(_kind == Kind.Segment && this != _panel._posesTab ? Track : Color.White);
                 bool active = _selected != null && _selected();
                 Color text = active || _hot ? Accent : Ink;
                 Color surface = _pressed ? Color.FromArgb(255, 219, 235) : _hot ? Rose : Track;
@@ -252,17 +307,39 @@ namespace CatCursorWin
                 {
                     Box(g, active ? Rose : _hot ? Track : Color.FromArgb(251,250,253), 1, 1, w-2, h-2, 12,
                         active ? Accent : Line, active ? 1.5f : 1f);
-                    _panel._renderer.RenderAt(g, _index == 2 ? 42 : _index == 3 ? 37 : 34, 52, _pose);
-                    Caption(g, Text, text, 12.5f, 0, 58, w, 22, true);
+                    if (_index >= 4) g.DrawImage(_panel.Portrait(_index-4), 5, 1, 75, 52);
+                    else _panel._renderer.RenderAt(g, _index == 2 ? 46 : _index == 3 ? 42 : 38, 46, _pose);
+                    Caption(g, Text, text, 12, 0, 50, w, 21, active);
                     if (active)
                     {
                         using (Brush b = new SolidBrush(Accent)) g.FillEllipse(b, w-21, 7, 14, 14);
                         Tick(g, w-14, 14);
                     }
                 }
+                else if (_kind == Kind.Shuffle)
+                {
+                    if (_hot) Box(g, Rose, 0, 0, w, h, 8);
+                    using (Pen p = Stroke(Accent, 1.4f))
+                    {
+                        if (this == _panel._turn)
+                        {
+                            g.DrawArc(p, 7,7,14,14,-46,291);
+                            g.DrawLines(p,new Point[] {new Point(14,10),new Point(19,9),new Point(18,4)});
+                        }
+                        else
+                        {
+                            g.DrawBezier(p, 5,9,12,9,12,18,19,18);
+                            g.DrawBezier(p, 5,18,12,18,12,9,19,9);
+                            g.DrawLines(p,new Point[] { new Point(16,6),new Point(19,9),new Point(16,12) });
+                            g.DrawLines(p,new Point[] { new Point(16,15),new Point(19,18),new Point(16,21) });
+                        }
+                    }
+                    Caption(g, Text, Accent, 12, 21, 0, w-21, h);
+                }
                 else if (_kind == Kind.Segment)
                 {
-                    if (active || _hot) Box(g, active ? Color.White : surface, 0.7f, 0.7f, w-1.4f, h-1.4f,
+                    if (this == _panel._posesTab) Box(g, _hot ? Rose : Track, .6f, .6f, w-1.2f, h-1.2f, 8);
+                    else if (active || _hot) Box(g, active ? Color.White : surface, 0.7f, 0.7f, w-1.4f, h-1.4f,
                         7, active ? Color.FromArgb(222,218,229) : Color.Empty);
                     Caption(g, Text, active ? Accent : Muted, 12.5f, 0, 0, w, h, active);
                 }
@@ -276,10 +353,10 @@ namespace CatCursorWin
                 {
                     Box(g, surface, 0, 0, w, h, 8);
                     GraphicsState save = g.Save();
-                    g.TranslateTransform(w/2, 12);
-                    ActionGlyph(g, _index == 9 && _panel._state.Coat == CatCoat.Frog ? 10 : _index, _hot ? Accent : Muted);
+                    g.TranslateTransform(w/2, 11);
+                    ActionGlyph(g, _index == 4 && _panel._state.IsDoro3D ? 24 : _index == 9 && _panel._state.Coat == CatCoat.Frog ? 10 : _index > 9 ? _index + 1 : _index, _hot ? Accent : Muted);
                     g.Restore(save);
-                    Caption(g, Text, text, 11.5f, 0, 19, w, 21);
+                    Caption(g, Text, text, 11.5f, 0, 17, w, 20);
                 }
                 else if (_kind == Kind.Check)
                 {
@@ -369,6 +446,85 @@ namespace CatCursorWin
                     g.DrawLines(p, new Point[] { new Point(-8,0), new Point(-5,0), new Point(-3,-height),
                         new Point(0,height), new Point(3,-height), new Point(5,0), new Point(8,0) });
                 }
+                else if (i == 11)
+                {
+                    g.DrawBezier(p,-7,5,-5,-6,3,-7,6,-1);
+                    g.DrawLines(p,new Point[] { new Point(1,-1), new Point(6,0), new Point(6,-5) });
+                    g.FillEllipse(b,-3,3,4,3);
+                }
+                else if (i == 12)
+                {
+                    g.DrawBezier(p,0,-7,-11,5,-2,6,0,6);
+                    g.DrawBezier(p,0,-7,11,5,2,6,0,6);
+                    g.DrawArc(p,-3,-2,6,6,90,72);
+                }
+                else if (i == 13)
+                {
+                    g.DrawEllipse(p,-6,-1,12,7);
+                    for(int j=0;j<4;j++) g.FillEllipse(b,-7+j*3.8f,j==0||j==3?-4:-7,3.1f,4.2f);
+                }
+                else if (i == 14)
+                {
+                    g.DrawLines(p,new Point[] {new Point(-6,5),new Point(-4,-7),new Point(4,2)});
+                    g.DrawLine(p,3,-6,6,-4);g.DrawLine(p,5,-1,8,0);
+                    g.FillEllipse(b,-3,-1,3,4);
+                }
+                else if (i == 15)
+                {
+                    foreach (int d in new int[] {-1,1})
+                    {
+                        g.DrawBezier(p,0,0,10*d,-14,10*d,2,2*d,1);
+                        g.DrawBezier(p,0,0,11*d,2,4*d,10,0,3);
+                    }
+                    g.DrawLine(p,0,-3,0,5);
+                }
+                else if (i == 18 || i == 19)
+                {
+                    // Two paw prints, offset further for the sprint.
+                    for (int d=-1;d<=1;d+=2)
+                    {
+                        float x=d*3.3f,y=-d*(i==19?3.5f:1.8f);
+                        g.DrawEllipse(p,x-2.3f,y-1,4.6f,3.8f);
+                        for (int n=-1;n<=1;n++)
+                            g.FillEllipse(b,x-1+n*2.1f,y-4+Math.Abs(n)*.6f,1.8f,2);
+                    }
+                }
+                else if (i == 20)
+                {
+                    g.DrawLines(p,new Point[]{new Point(-6,5),new Point(-4,-5),new Point(0,-2),new Point(4,-5),new Point(6,5)});
+                    g.DrawLine(p,-6,5,6,5);
+                    g.DrawArc(p,3,-1,7,6,-60,165);
+                }
+                else if (i == 21)
+                {
+                    g.DrawArc(p,-7,-2,14,10,180,180);
+                    g.DrawLine(p,-7,3,7,3);
+                    g.DrawLine(p,3,-4,6,-7);
+                    g.DrawLine(p,3,-7,6,-7);
+                    g.DrawLine(p,3,-4,6,-4);
+                }
+                else if (i == 22)
+                {
+                    g.DrawBezier(p,-8,5,-3,5,-4,-6,1,-5);
+                    g.DrawLine(p,1,-5,6,5);
+                    g.DrawLine(p,-8,5,-4,5);
+                    g.DrawArc(p,0,-8,6,4,0,140);
+                }
+                else if (i == 24)
+                {
+                    using (var peel = new SolidBrush(Color.FromArgb(247,146,48)))
+                    using (var leaf = new SolidBrush(Color.FromArgb(94,156,57)))
+                    {
+                        g.FillEllipse(peel,-6,-4,12,11);
+                        g.FillEllipse(leaf,-5,-7,6,3);
+                        g.DrawArc(Pens.White,-4,-2,5,4,180,88);
+                    }
+                }
+                else if (i == 23)
+                {
+                    g.DrawBezier(p,0,6,-14,-3,-4,-10,0,-4);
+                    g.DrawBezier(p,0,-4,4,-10,14,-3,0,6);
+                }
                 else if (i == 10)
                 {
                     g.DrawEllipse(p, -7,-7,14,14);
@@ -405,9 +561,19 @@ namespace CatCursorWin
         {
             _autoStart = SettingsStore.IsAutoStartEnabled();
             bool frog = _state.Coat == CatCoat.Frog;
-            _sound.Text = _sound.AccessibleName = frog ? "笑声" : "喵声";
-            _voiceDemo.Text = frog ? "大笑" : "喵声";
-            _voiceDemo.AccessibleName = "试玩" + _voiceDemo.Text;
+            if (!_state.Is3D) _showPoses = false;
+            _turn.Visible = _posesTab.Visible = _state.Is3D;
+            _posesTab.Text = _posesTab.AccessibleName = _showPoses ? "返回互动" : "更多动作";
+            foreach (var tile in _poses) tile.Visible = _showPoses;
+            _sound.Text = _sound.AccessibleName = frog ? "笑声" : _state.Is3D ? "互动音效" : "喵声";
+            for (int i = 0; i < _demos.Length; i++)
+            {
+                var demo = _demos[i];
+                demo.Visible = !_showPoses && (i < 10 || _state.Is3D);
+                demo.Text = frog && i == 9 ? "大笑" : _state.Is3D || i >= 10 ? PawCompanion.Labels[i] : OriginalActions[i];
+                if (_state.IsDoro3D && i==4) demo.Text="推橘子";
+                demo.AccessibleName = "试玩" + demo.Text;
+            }
             Invalidate(true);
         }
 
@@ -434,7 +600,12 @@ namespace CatCursorWin
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _renderer.Dispose();
+            if (disposing)
+            {
+                _renderer.Dispose();
+                foreach (Bitmap image in _portraits) if (image != null) image.Dispose();
+                if (_room != null) _room.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

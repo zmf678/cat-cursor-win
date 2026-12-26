@@ -66,6 +66,22 @@ namespace CatCursorWin
                 float s = size / 32f;
                 g.ScaleTransform(s, s);
 
+                if (coat >= CatCoat.PawBlack)
+                {
+                    using (var model = new Paw.Cat(2))
+                    using (var icon = new MemoryStream())
+                    {
+                        var pose = Paw.Moves.Sit(1.25, false);
+                        pose.open = 1;
+                        g.TranslateTransform(16, coat == CatCoat.Doro3D ? 46 : 48);
+                        float factor = coat == CatCoat.Doro3D ? .5f : .57f;
+                        g.ScaleTransform(factor, factor);
+                        model.Draw(g, (int)coat - (int)CatCoat.PawBlack, pose, 1.6);
+                        bmp.Save(icon, ImageFormat.Png);
+                        return icon.ToArray();
+                    }
+                }
+
                 if (coat == CatCoat.Frog)
                 {
                     FrogRenderer.DrawIcon(g);

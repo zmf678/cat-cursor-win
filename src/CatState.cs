@@ -7,7 +7,8 @@ namespace CatCursorWin
         Black = 0,
         Orange = 1,
         Doro = 2,
-        Frog = 3
+        Frog = 3,
+        PawBlack, PawOrange, PawWhite, PawCalico, PawSilver, PawTabby, PawSiamese, Doro3D
     }
 
     internal enum FollowMode
@@ -34,16 +35,27 @@ namespace CatCursorWin
         ShakeGently,
         ShakeHard,
         Meow,
-        Laugh
+        Laugh,
+        Pounce, Wash, Knead, Scratch, Butterfly, Pet, Turn
     }
 
     internal sealed class CatState
     {
         public CatCoat Coat = CatCoat.Black;
+        public bool IsDoro3D { get { return Coat == CatCoat.Doro3D; } }
+        public bool Is3D { get { return Coat >= CatCoat.PawBlack; } }
+        public int FurIndex { get { return (int)Coat - (int)CatCoat.PawBlack; } }
+        public CatCoat Random3D(Random rng)
+        {
+            int next = rng.Next(Is3D && !IsDoro3D ? 6 : 7);
+            if (Is3D && next >= FurIndex) next++;
+            return CatCoat.PawBlack + next;
+        }
         public FollowMode Mode = FollowMode.Companion;
         public float Scale = 1.0f;
         public bool SoundEnabled = true;
         public bool ShowBones = false;
+        internal bool OnStage;
 
         public readonly CatRig Rig = new CatRig();
 
@@ -336,7 +348,12 @@ namespace CatCursorWin
             float dist = (float)Math.Sqrt(toTargetX * toTargetX + toTargetY * toTargetY);
 
             bool frozenPos = (Action == CatAction.ShakeHard && ActionLockTimer > 0.35f);
-            if (!frozenPos)
+            if (OnStage)
+            {
+                VelX = VelY = 0;
+                _isMovingToCursor = false;
+            }
+            else if (!frozenPos)
             {
                 if (Mode == FollowMode.Sticky)
                 {

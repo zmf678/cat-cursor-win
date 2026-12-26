@@ -16,7 +16,7 @@ jobs:
       - name: Build executable
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 
       - name: Run pose preview and center-hover regression test
         shell: pwsh

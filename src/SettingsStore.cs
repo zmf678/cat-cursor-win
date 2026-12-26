@@ -22,40 +22,51 @@ namespace CatCursorWin
             {
                 string path = GetSettingsPath();
                 if (!File.Exists(path)) return;
-                string[] lines = File.ReadAllLines(path);
-                foreach (string raw in lines)
+                Parse(state, File.ReadAllLines(path));
+            }
+            catch { }
+        }
+
+        internal static void Parse(CatState state, string[] lines)
+        {
+            foreach (string raw in lines)
+            {
+                int idx = raw.IndexOf('=');
+                if (idx <= 0) continue;
+                string key = raw.Substring(0, idx).Trim();
+                string val = raw.Substring(idx + 1).Trim();
+                if (key == "Coat")
                 {
-                    int idx = raw.IndexOf('=');
-                    if (idx <= 0) continue;
-                    string key = raw.Substring(0, idx).Trim();
-                    string val = raw.Substring(idx + 1).Trim();
-                    if (key == "Coat")
+                    CatCoat coat;
+                    state.Coat = Enum.TryParse(val, true, out coat) && Enum.IsDefined(typeof(CatCoat), coat)
+                        ? coat : CatCoat.Black;
+                }
+                else if (key == "Mode")
+                {
+                    state.Mode = string.Equals(val, "Sticky", StringComparison.OrdinalIgnoreCase) ? FollowMode.Sticky : FollowMode.Companion;
+                }
+                else if (key == "Scale")
+                {
+                    float sc;
+                    if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out sc) && sc >= 0.5f && sc <= 2.0f)
                     {
-                        state.Coat = string.Equals(val, "Frog", StringComparison.OrdinalIgnoreCase) ? CatCoat.Frog :
-                            string.Equals(val, "Doro", StringComparison.OrdinalIgnoreCase) ? CatCoat.Doro :
-                            string.Equals(val, "Orange", StringComparison.OrdinalIgnoreCase) ? CatCoat.Orange : CatCoat.Black;
-                    }
-                    else if (key == "Mode")
-                    {
-                        state.Mode = string.Equals(val, "Sticky", StringComparison.OrdinalIgnoreCase) ? FollowMode.Sticky : FollowMode.Companion;
-                    }
-                    else if (key == "Scale")
-                    {
-                        float sc;
-                        if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out sc) && sc >= 0.5f && sc <= 2.0f)
-                        {
-                            state.Scale = sc;
-                        }
-                    }
-                    else if (key == "Sound")
-                    {
-                        state.SoundEnabled = !string.Equals(val, "0", StringComparison.OrdinalIgnoreCase);
+                        state.Scale = sc;
                     }
                 }
+                else if (key == "Sound")
+                {
+                    state.SoundEnabled = !string.Equals(val, "0", StringComparison.OrdinalIgnoreCase);
+                }
             }
-            catch
-            {
-            }
+        }
+
+        internal static string Serialize(CatState state)
+        {
+            return
+                "Coat=" + state.Coat.ToString() + Environment.NewLine +
+                "Mode=" + (state.Mode == FollowMode.Sticky ? "Sticky" : "Companion") + Environment.NewLine +
+                "Scale=" + state.Scale.ToString("0.00", CultureInfo.InvariantCulture) + Environment.NewLine +
+                "Sound=" + (state.SoundEnabled ? "1" : "0") + Environment.NewLine;
         }
 
         public static void Save(CatState state)
@@ -68,12 +79,7 @@ namespace CatCursorWin
                 {
                     Directory.CreateDirectory(dir);
                 }
-                string content =
-                    "Coat=" + state.Coat.ToString() + Environment.NewLine +
-                    "Mode=" + (state.Mode == FollowMode.Sticky ? "Sticky" : "Companion") + Environment.NewLine +
-                    "Scale=" + state.Scale.ToString("0.00", CultureInfo.InvariantCulture) + Environment.NewLine +
-                    "Sound=" + (state.SoundEnabled ? "1" : "0") + Environment.NewLine;
-                File.WriteAllText(path, content);
+                File.WriteAllText(path, Serialize(state));
             }
             catch
             {

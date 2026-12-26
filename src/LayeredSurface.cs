@@ -14,6 +14,15 @@ namespace CatCursorWin
         public readonly int Height;
         public readonly Bitmap Bitmap;
 
+        internal IntPtr Pixels
+        {
+            get
+            {
+                if (_disposed) throw new ObjectDisposedException("LayeredSurface");
+                return _bitsPtr;
+            }
+        }
+
         private IntPtr _memDc;
         private IntPtr _hBitmap;
         private IntPtr _oldBitmap;
@@ -52,9 +61,9 @@ namespace CatCursorWin
             }
         }
 
-        public void Present(IntPtr hwnd, int screenX, int screenY)
+        public bool Present(IntPtr hwnd, int screenX, int screenY)
         {
-            if (_disposed) return;
+            if (_disposed) return false;
             IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
             try
             {
@@ -67,7 +76,7 @@ namespace CatCursorWin
                 blend.SourceConstantAlpha = 255;
                 blend.AlphaFormat = NativeMethods.AC_SRC_ALPHA;
 
-                NativeMethods.UpdateLayeredWindow(
+                return NativeMethods.UpdateLayeredWindow(
                     hwnd,
                     screenDc,
                     ref dstPt,

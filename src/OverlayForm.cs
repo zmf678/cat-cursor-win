@@ -13,7 +13,16 @@ namespace CatCursorWin
         private readonly CatRenderer _renderer = new CatRenderer();
         private readonly MeowSynth _meow = new MeowSynth();
         private readonly FrogLaughAudio _laugh = new FrogLaughAudio();
-        private readonly LayeredSurface _surface;
+        private LayeredSurface _surface;
+        private readonly PawCompanion _paw = new PawCompanion();
+        private readonly ToolStripMenuItem[] _pawItems = new ToolStripMenuItem[8];
+        private ToolStripMenuItem _pawMenu, _extraActions;
+        private readonly Random _random = new Random();
+        private bool _suppressClick;
+        private Rectangle _desktop;
+        private float _dpi = 1;
+        private double _nextScreenCheck;
+        private Rectangle _monitor;
 
         // High-precision 90-120fps frame pacing using winmm 1ms timer + Application.Idle loop
         private readonly Stopwatch _frameClock = Stopwatch.StartNew();
@@ -75,7 +84,7 @@ namespace CatCursorWin
             _trayIcon.MouseClick += OnTrayMouseClick;
 
             _settingsPopup = new SettingsPopupForm(
-                _state,
+                _state, _paw,
                 delegate { return _catVisible; },
                 delegate { return _debugHud; },
                 SetCoat,
@@ -95,7 +104,7 @@ namespace CatCursorWin
             // Watchdog timer guarantees rendering continues even while a tray context menu is open
             _watchdogTimer = new System.Windows.Forms.Timer();
             _watchdogTimer.Interval = 12;
-            _watchdogTimer.Tick += delegate { StepFrameIfDue(0.008); };
+            _watchdogTimer.Tick += delegate { StepFrameIfDue(); };
         }
 
         protected override CreateParams CreateParams
@@ -151,16 +160,24 @@ namespace CatCursorWin
 
             _trayIcon.ShowBalloonTip(
                 2200,
-                "Cat Cursor Win v2.5 已启动",
-                "单击托盘角色图标或再次运行程序，打开快捷设置和动作试玩。",
+                "Cat Cursor Win v2.6.1 已启动",
+                "单击托盘图标，选择 Doro 3D、3D 猫咪或经典伙伴。",
                 ToolTipIcon.None);
         }
 
         private void OnPopupVisibilityChanged(object sender, EventArgs e)
         {
+            _paw.Reset();
+            _suppressClick = true;
+            _nextScreenCheck = 0;
+            _laugh.Stop();
+            if (_state.Action == CatAction.Laugh) _state.Action = CatAction.Idle;
+            _state.InitializeAt(Cursor.Position.X, Cursor.Position.Y);
+            _state.VelX = _state.VelY = 0;
             MouseTracker.ButtonPress press = _mouse.LastPress;
             if (_settingsPopup.Visible)
             {
+                ClearOverlay();
                 _lastPopupPress = press;
                 _dismissedBy = null;
                 _popupButtons = Control.MouseButtons;
@@ -210,14 +227,23 @@ namespace CatCursorWin
             }
         }
 
+        private double FrameInterval()
+        {
+            if (_settingsPopup.Visible) return 1.0 / 60;
+            if (!_catVisible) return .10;
+            bool sleeping = _state.Is3D ? _paw.ActionName == "sleep" : _state.Action == CatAction.Sleep;
+            return sleeping ? 1.0 / 30 : 1.0 / 120;
+        }
+
         private void OnApplicationIdle(object sender, EventArgs e)
         {
             NativeMethods.MSG msg;
-            // Drive smooth ~100-120fps frame loop while no Win32 UI message is queued
-            const double targetFrameSec = 1.0 / 120.0; // 8.33ms
             while (!_closing && !NativeMethods.PeekMessage(out msg, IntPtr.Zero, 0, 0, 0))
             {
                 double now = _frameClock.Elapsed.TotalSeconds;
+                // Let the watchdog service a hidden companion without a busy loop.
+                if (!_catVisible && !_settingsPopup.Visible) return;
+                double targetFrameSec = FrameInterval();
                 double elapsed = now - _lastTickSec;
                 if (elapsed >= targetFrameSec)
                 {
@@ -228,7 +254,7 @@ namespace CatCursorWin
                     int sleepMs = (int)((targetFrameSec - elapsed) * 1000.0);
                     if (sleepMs > 1)
                     {
-                        Thread.Sleep(sleepMs - 1);
+                        Thread.Sleep(Math.Min(7, sleepMs - 1));
                     }
                     else
                     {
@@ -238,18 +264,35 @@ namespace CatCursorWin
             }
         }
 
-        private void StepFrameIfDue(double minInterval)
+        private void StepFrameIfDue()
         {
             if (_closing) return;
             double now = _frameClock.Elapsed.TotalSeconds;
-            if (now - _lastTickSec >= minInterval)
+            if (now - _lastTickSec >= FrameInterval())
             {
                 StepFrame(now);
             }
         }
 
+        private void ClearOverlay()
+        {
+            using (Graphics g = Graphics.FromImage(_surface.Bitmap)) g.Clear(Color.Transparent);
+            _surface.Present(Handle, -1000, -1000);
+        }
+
+        private void SizeSurface(int side)
+        {
+            if (side == _surface.Width) return;
+            LayeredSurface old = _surface;
+            _surface = new LayeredSurface(side, side);
+            old.Dispose();
+        }
+
+        private bool _inFrame;
         private void StepFrame(double now)
         {
+            if (_inFrame) return;
+            _inFrame = true;
             try
             {
                 double frameElapsed = now - _lastTickSec;
@@ -271,23 +314,57 @@ namespace CatCursorWin
                 }
 
                 if (_settingsPopup.Visible) DismissOnOutsideClick();
-                if (!_catVisible)
-                {
-                    return;
-                }
-
+                bool stage = _settingsPopup.Visible;
                 MouseSnapshot snap = _mouse.Sample(dt);
-                bool overPanel = _settingsPopup.Visible &&
-                    _settingsPopup.ContainsScreenPoint(new Point((int)snap.CursorX, (int)snap.CursorY));
-                // A button release can start a demo before this frame sees its mouse-down.
-                if (overPanel)
+                if (!_catVisible && !stage) return;
+                if (_suppressClick)
                 {
                     snap.LeftClicked = snap.RightClicked = snap.MiddleClicked = false;
-                    snap.ShakeHard = snap.ShakeGentle = snap.IsDragging = false;
+                    snap.ScrollDelta = 0;
+                    _suppressClick = false;
                 }
-                _state.Update(_state.Action == CatAction.Laugh ? (float)frameElapsed : dt, snap);
-                _laugh.Sync(_state, _catVisible);
-                _renderer.Render(_surface.Bitmap, _state);
+                if (stage) snap = _settingsPopup.StageInput(snap);
+
+                int winX = 0, winY = 0;
+                if (_state.Is3D)
+                {
+                    Point pointer = new Point((int)snap.CursorX, (int)snap.CursorY);
+                    if (!stage && (now >= _nextScreenCheck || !_monitor.Contains(pointer)))
+                    {
+                        _monitor = Screen.FromPoint(pointer).Bounds;
+                        _desktop = SystemInformation.VirtualScreen;
+                        _dpi = NativeMethods.ScaleAt(pointer);
+                        _nextScreenCheck = now + 1;
+                    }
+                    float unit = stage ? 1f : Math.Min(4f, _state.Scale * _dpi);
+                    _paw.Step(_state, snap, stage ? PawCompanion.StageArea : _desktop, unit,
+                        now, dt, stage, _catVisible);
+                    if (!stage)
+                    {
+                        SizeSurface(PawCompanion.CanvasSide(unit));
+                        Point origin = _paw.RenderDesktop(_surface, _state);
+                        winX = origin.X;
+                        winY = origin.Y;
+                    }
+                }
+                else
+                {
+                    _state.OnStage = stage;
+                    _state.Update(_state.Action == CatAction.Laugh ? (float)frameElapsed : dt, snap);
+                    _laugh.Sync(_state, _catVisible);
+                    if (!stage)
+                    {
+                        SizeSurface(CatRenderer.CanvasSize);
+                        _renderer.Render(_surface.Bitmap, _state);
+                        winX = (int)Math.Round(_state.X - _surface.Width * .5f);
+                        winY = (int)Math.Round(_state.Y - _surface.Height * .70f);
+                    }
+                }
+                if (stage)
+                {
+                    _settingsPopup.RefreshStage();
+                    return;
+                }
 
                 if (_debugHud)
                 {
@@ -296,30 +373,17 @@ namespace CatCursorWin
                     using (SolidBrush bg = new SolidBrush(Color.FromArgb(190, 20, 22, 28)))
                     {
                         string info = string.Format("{0} R:{1} C:{2} W:{3}",
-                            _state.Action,
+                            _state.Is3D ? _paw.ActionName : _state.Action.ToString(),
                             _mouse.RawInputRegistered ? "1" : "0",
                             _mouse.DebugClickCount,
                             _mouse.DebugScrollCount);
-                        dg.FillRectangle(bg, 14, CatRenderer.CanvasSize - 24, CatRenderer.CanvasSize - 28, 18);
-                        dg.DrawString(info, f, Brushes.Yellow, 18, CatRenderer.CanvasSize - 22);
+                        dg.FillRectangle(bg, 14, _surface.Height - 24, _surface.Width - 28, 18);
+                        dg.DrawString(info, f, Brushes.Yellow, 18, _surface.Height - 22);
                     }
                 }
 
-                int winX = (int)Math.Round(_state.X - CatRenderer.CanvasSize * 0.5f);
-                int winY = (int)Math.Round(_state.Y - CatRenderer.CanvasSize * 0.70f);
-                // Keep the companion beside the panel instead of obscuring the controls.
-                if (overPanel)
-                {
-                    Rectangle panel = _settingsPopup.Bounds;
-                    Rectangle area = Screen.FromRectangle(panel).WorkingArea;
-                    int mid = CatRenderer.CanvasSize / 2;
-                    int gap = (int)(64 * _state.Scale);
-                    bool left = panel.Left - area.Left >= area.Right - panel.Right;
-                    winX = (left ? panel.Left - gap : panel.Right + gap) - mid;
-                    winY = Math.Max(area.Top, Math.Min(area.Bottom - CatRenderer.CanvasSize,
-                        (int)snap.CursorY - mid));
-                }
-                _surface.Present(Handle, winX, winY);
+                if (!_surface.Present(Handle, winX, winY))
+                    Debug.WriteLine("Could not present the layered companion window.");
 
                 if (now - _lastTopmostSec > 1.5)
                 {
@@ -331,9 +395,11 @@ namespace CatCursorWin
                         NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
                 }
             }
-            catch
+            catch (Exception error)
             {
+                Debug.WriteLine(error);
             }
+            finally { _inFrame = false; }
         }
 
         private void HandleMeowRequested()
@@ -362,6 +428,15 @@ namespace CatCursorWin
             menu.Items.Add(_miDoro);
             _miFrog = new ToolStripMenuItem("奶蛙 · 捧腹大笑", null, delegate { SetCoat(CatCoat.Frog); });
             menu.Items.Add(_miFrog);
+            _pawMenu = new ToolStripMenuItem("3D 伙伴");
+            for (int i = 0; i < _pawItems.Length; i++)
+            {
+                CatCoat coat = CatCoat.PawBlack + i;
+                _pawItems[i] = new ToolStripMenuItem(PawCompanion.Names[(int)coat], null, delegate { SetCoat(coat); });
+                _pawMenu.DropDownItems.Add(_pawItems[i]);
+            }
+            _pawMenu.DropDownItems.Add(new ToolStripMenuItem("随机花色", null, delegate { SetCoat(_state.Random3D(_random)); }));
+            menu.Items.Add(_pawMenu);
             menu.Items.Add(new ToolStripSeparator());
 
             _miCompanion = new ToolStripMenuItem("陪伴追随模式（推荐）", null, delegate { SetMode(FollowMode.Companion); });
@@ -395,6 +470,14 @@ namespace CatCursorWin
             miDemo.DropDownItems.Add(new ToolStripMenuItem("趴下睡觉 (Rest)", null, delegate { Demo(CatAction.Sleep); }));
             _miVoiceDemo = new ToolStripMenuItem("喵一声", null, delegate { Demo(CatAction.Meow); });
             miDemo.DropDownItems.Add(_miVoiceDemo);
+            _extraActions = new ToolStripMenuItem("3D 伙伴特技");
+            _extraActions.DropDownItems.Add(new ToolStripMenuItem("摸头呼噜", null, delegate { Demo(CatAction.Pet); }));
+            for (int i = 10; i < PawCompanion.Actions.Length; i++)
+            {
+                CatAction action = PawCompanion.Actions[i];
+                _extraActions.DropDownItems.Add(new ToolStripMenuItem(PawCompanion.Labels[i], null, delegate { Demo(action); }));
+            }
+            miDemo.DropDownItems.Add(_extraActions);
             menu.Items.Add(miDemo);
             menu.Items.Add(new ToolStripSeparator());
 
@@ -422,15 +505,23 @@ namespace CatCursorWin
         private void SetCoat(CatCoat coat)
         {
             _laugh.Stop();
+            _paw.Reset();
             _state.Coat = coat;
+            _state.Action = CatAction.Idle;
+            _state.ActionLockTimer = _state.MeowBubbleTimer = _state.ActionTime = 0;
+            _state.VelX = _state.VelY = 0;
+            _state.InitializeAt(Cursor.Position.X, Cursor.Position.Y);
+            _nextScreenCheck = 0;
             SettingsStore.Save(_state);
             UpdateTrayIcon();
             RefreshMenuChecks();
-            _state.TriggerDemoAction(coat == CatCoat.Frog ? CatAction.RightClick : CatAction.Meow);
+            if (_state.Is3D) _paw.Preview(_state.IsDoro3D ? CatAction.Idle : CatAction.Sit);
+            else _state.TriggerDemoAction(coat == CatCoat.Frog ? CatAction.RightClick : CatAction.Meow);
         }
 
         private void SetMode(FollowMode mode)
         {
+            _paw.Reset();
             _state.Mode = mode;
             SettingsStore.Save(_state);
             RefreshMenuChecks();
@@ -446,7 +537,8 @@ namespace CatCursorWin
         private void Demo(CatAction action)
         {
             if (!_catVisible) ToggleVisible();
-            _state.TriggerDemoAction(_state.Coat == CatCoat.Frog && action == CatAction.Meow ? CatAction.Laugh : action);
+            if (_state.Is3D) _paw.Preview(action);
+            else _state.TriggerDemoAction(_state.Coat == CatCoat.Frog && action == CatAction.Meow ? CatAction.Laugh : action);
         }
 
         private void ToggleVisible()
@@ -454,14 +546,9 @@ namespace CatCursorWin
             _laugh.Stop();
             if (_state.Action == CatAction.Laugh) _state.Action = CatAction.Idle;
             _catVisible = !_catVisible;
-            if (!_catVisible)
-            {
-                using (Graphics g = Graphics.FromImage(_surface.Bitmap))
-                {
-                    g.Clear(Color.Transparent);
-                }
-                _surface.Present(Handle, -1000, -1000);
-            }
+            _paw.Reset();
+            _suppressClick = true;
+            if (!_catVisible) ClearOverlay();
             RefreshMenuChecks();
         }
 
@@ -470,7 +557,8 @@ namespace CatCursorWin
             _state.SoundEnabled = !_state.SoundEnabled;
             SettingsStore.Save(_state);
             RefreshMenuChecks();
-            if (!_state.SoundEnabled) _laugh.Stop();
+            if (!_state.SoundEnabled) { _laugh.Stop(); _paw.StopSound(); }
+            else if (_state.Is3D) _paw.Preview(CatAction.Meow);
             else if (_state.Coat == CatCoat.Frog) Demo(CatAction.Laugh);
             else _meow.Play();
         }
@@ -516,6 +604,18 @@ namespace CatCursorWin
             _miDragDemo.Text = _miFrog.Checked ? "拖拽扎马步" : "拖拽扑抓";
             _miVoiceDemo.Text = _miFrog.Checked ? "捧腹大笑" : "喵一声";
             _miSound.Text = _miFrog.Checked ? "开启笑声" : "开启喵声音效";
+            bool paw = _state.Is3D;
+            _pawMenu.Checked = paw;
+            _extraActions.Available = paw;
+            for (int i = 0; i < _pawItems.Length; i++) _pawItems[i].Checked = i == _state.FurIndex;
+            if (paw)
+            {
+                _miLeftDemo.Text = "左爪轻拍";
+                _miRightDemo.Text = "右爪轻拍";
+                _miMiddleDemo.Text = "双爪拍击";
+                _miDragDemo.Text = _state.IsDoro3D ? "推橘子" : "抱毛线球";
+                _miSound.Text = "开启互动音效";
+            }
             _miCompanion.Checked = _state.Mode == FollowMode.Companion;
             _miSticky.Checked = _state.Mode == FollowMode.Sticky;
             _miScaleSmall.Checked = Math.Abs(_state.Scale - 0.75f) < 0.05f;
@@ -554,6 +654,7 @@ namespace CatCursorWin
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             if (_currentIcon != null) _currentIcon.Dispose();
+            _paw.Dispose();
             _renderer.Dispose();
             _surface.Dispose();
             base.OnFormClosing(e);

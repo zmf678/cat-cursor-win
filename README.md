@@ -1,14 +1,37 @@
 # Cat Cursor Win
 
-A lightweight (~4.3 MB), zero-dependency, 120 FPS procedural 2.5D skeletal cat cursor companion for Windows.
+A portable Windows cursor companion with four classic characters, seven 3D cat coats and Doro 3D.
 
-一款超轻量（约 4.3 MB）、零外部依赖、120fps 丝滑渲染的 Windows 桌面 2.5D 骨骼互动猫猫光标伴侣。
+Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙伴和 8 款 3D 伙伴。运行时离线，支持点击穿透。若已运行旧版，请先在旧版托盘菜单选择「退出」，再启动新版。
+
+![Doro 3D 与互动舞台](docs/settings_preview.png)
+
+## v2.6.1 · 直立版 Doro 3D
+
+选择「3D 伙伴」右下角的 **Doro 3D**。点击「转一圈」看侧面和背面。在「动作试玩」中直接试玩左手拍击、右手拍击、双手拍击、滚轮翻滚、拖动推橘子、加载、转圈、翻倒、睡觉、喵声、飞扑、洗脸、踩奶、挠耳和扑蝶。「更多动作」可试站立、慢走、奔跑、端坐、趴下、伸懒腰和摸头。
+
+![Doro 3D 程序渲染三视图](docs/doro-model.png)
+
+3D 角色使用同一套追踪、步态相位、动作计时、拍击触地帧与音效。Doro 3D 用双手推橘子，七种 3D 猫咪仍然玩毛线球。Doro 按提供的三视图改为双脚站立，双手负责拍击、搓脸和推橘子。黑猫和 Doro 的肢体长度、支撑点和手脚轨迹各自适配。日常使用中两次随机行为可能不同。
+
+- `src/DoroMesh.cs` 根据 `assets/DoroViews.png` 的正面、侧面、背面轮廓建立立体截面和发饰，并读取图中材质。
+- `src/DoroRig.cs` 将共用动作的相位、力度和接触时间转换为直立姿势。
+- `src/Doro3D.cs` 负责动态关节、深度遮挡、发束、面部、玫瑰及双层蝴蝶结。
+- 切换到「经典伙伴」中的 Doro 仍可使用原版扑星、送心、星星跳和抱橘子。
+
+![经典 Doro 原版动作参考](docs/doro-poses.png)
+
+## 3D 猫咪
+
+从黑猫、橘猫、爱心白、三花、银虎斑、狸花、暹罗中选择，或点「随机猫咪」。慢速抚摸会呼噜，拉远鼠标有机会触发助跑飞扑。左右键分别拍爪，中键双爪，拖动抱毛线球。可试玩洗脸、踩奶、挠耳和扑蝶。面板的小红点只在舞台内出现，Windows 指针保持原样。
+
+桌宠在面板打开时移到预览舞台，按 Esc 或点击面板之外回到桌面。「陪伴追随」支持自然追逐和抚摸。「紧贴光标」优先保持与指针的固定偏移。活动、预览和睡眠的目标帧率分别是 120、60 和 30 fps，实际帧率取决于硬件及显示缩放。
 
 ![Cat Cursor Win Pose Preview](docs/preview.png)
 
-## Features / 核心特性
+## Classic companions / 经典伙伴
 
-- **Zero-Dependency Native Windows Executable**: Pure C# compiled against the built-in Windows `.NET Framework 4.x` (`csc.exe`), using persistent Win32 `CreateDIBSection` + `UpdateLayeredWindow` for click-through per-pixel transparency (~1.2 ms/frame).
+- **Zero-Dependency Native Windows Executable**: Pure C# compiled against the built-in Windows `.NET Framework 4.x` (`csc.exe`), using persistent Win32 `CreateDIBSection` + `UpdateLayeredWindow` for click-through per-pixel transparency.
 - **2.5D Skeletal Rig & 360° Locomotion**: Smooth 8-direction / 360° walking and galloping with spine flexion, 3D cone-projected ears, and a 6-node spring-physics tail.
 - **Rich Interactive Animations**:
   - **Move / Walk / Run**: Follows your mouse with calm hysteresis deadzone (no jitter when hovering over the cat).
@@ -20,8 +43,6 @@ A lightweight (~4.3 MB), zero-dependency, 120 FPS procedural 2.5D skeletal cat c
   - **Shake Gently / Shake Hard**: Wobbly shimmy on gentle shake; upside-down dazed flop on hard shake.
   - **Rest / Sleep**: Smooth progression `Idle → Sit → Lie down → Sleep (z)` and wake-up stretch.
 - **System Tray Quick-Settings Panel**: Left-click the tray cat icon to switch **Black / Orange / Doro / 奶蛙**, **Follow / Sticky mode**, **Size (0.75x / 1.0x / 1.35x)**, **Mute**, **Show Bones**, **Auto-Start**, and test any animation.
-
-![Quick Settings Popup](docs/settings_preview.png)
 
 ## 奶蛙 · 捧腹大笑
 
@@ -49,9 +70,20 @@ Requires Windows 10/11 (uses built-in `.NET Framework 4.x` `csc.exe`, no Visual 
 # Compile CatCursorWin.exe with embedded multi-size cat icon
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
+# Offline regression suite and reference sheet
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro', 'doro.png' -Wait
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro-3d', 'doro-3d.png' -Wait
+
 # Build and package portable zip + SHA256.txt
 powershell -ExecutionPolicy Bypass -File .\package.ps1
 ```
+
+## 导出静态模型
+
+如需在 Blender 中查看或编辑模型，可安装 Python、NumPy 和 SciPy 后运行 `powershell -File .\tools\export-model.ps1`。文件输出到 `release/model/Doro-v2.6.1.glb`。这一步是可选的。桌宠程序本身不依赖 Python 或 Blender。
+
+GLB 含 24 个部件和嵌入式材质图。头部按原截面导出，躯干与手臂由桌宠的体积参数生成表面。模型为静态站姿，不含运行时表情、骨骼动画和描边。程序里的动画分别由 `Kitten.cs` 与 `DoroRig.cs` 计算。用户提供的三视图只用于本地项目及其派生成果，源码许可不覆盖角色和美术资产。
 
 ## Privacy & Code Signing / 隐私与代码签名
 
@@ -59,6 +91,8 @@ powershell -ExecutionPolicy Bypass -File .\package.ps1
 - **Open Source Code Signing**: Release workflows (`.github/workflows/release.yml`) are built on GitHub-hosted `windows-latest` runners and pre-configured for [SignPath Foundation](https://signpath.org/) open-source code signing.
   - *Once approved by SignPath Foundation, official releases will be signed with: "Free code signing provided by SignPath.io, certificate by SignPath Foundation".*
 
-## License
+## License / 来源与许可
 
-[MIT](LICENSE)
+Cat Cursor Win 源码使用 [MIT 许可](LICENSE)。第三方角色、图像及音视频的权利归各自权利人所有。
+
+3D 猫咪的模型、着色、追踪、步态、手势及 11 个本地短音效改编自 [miniongk/PawCursor](https://github.com/miniongk/PawCursor/tree/c3ba27620de2fee0ee185be4b52a94fc60deb681)，Copyright (c) 2026 miniongk。对应文件位于 `src/PawCursor/` 和 `assets/PawCursor/`。桌面输入、托盘和设置使用本项目实现。保留 [PawCursor 完整 MIT 许可](PawCursor.LICENSE.txt)，构建时将两份许可嵌入 EXE，便携包同时附带文本副本。

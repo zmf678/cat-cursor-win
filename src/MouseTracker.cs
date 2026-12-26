@@ -24,6 +24,7 @@ namespace CatCursorWin
         public bool ShakeHard;
         public bool SystemBusy;
         public bool VolumePressed;
+        public bool ChasingDot;
     }
 
     internal sealed class MouseTracker : IDisposable

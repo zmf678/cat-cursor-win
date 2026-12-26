@@ -446,6 +446,18 @@ namespace CatCursorWin
                 {
                     form.LayoutForScale(scale);
                     Size expected = new Size((int)Math.Round(700*scale), (int)Math.Round(556*scale));
+                    // Form.SetBoundsCore clamps even a child to MaxWindowTrackSize.
+                    // Only when the monitor imposes that limit, resize the offscreen
+                    // child directly and drop the clip region created at the smaller size.
+                    Size limit = SystemInformation.MaxWindowTrackSize;
+                    if (expected.Width > limit.Width || expected.Height > limit.Height)
+                    {
+                        const uint keepZOrder = 0x0004;
+                        Check(NativeMethods.SetWindowPos(form.Handle, IntPtr.Zero, 0, 0,
+                            expected.Width, expected.Height, keepZOrder | NativeMethods.SWP_NOMOVE |
+                            NativeMethods.SWP_NOACTIVATE), "Resize offscreen panel");
+                        form.Region = null;
+                    }
                     Check(form.ClientSize == expected, "Panel size " + form.ClientSize +
                         " at " + scale + "x, expected " + expected);
                     foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })

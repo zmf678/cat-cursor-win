@@ -21,8 +21,11 @@ namespace CatCursorWin
         private readonly PawCompanion _paw;
         private readonly Tile[] _demos = new Tile[15];
         private readonly Tile[] _poses = new Tile[7];
+        private readonly Tile[] _replies = new Tile[5];
         private readonly Tile[] _voices = new Tile[Paw.PhoebeVoice.Titles.Length];
-        private readonly Tile _posesTab;
+        private readonly Tile _posesTab, _takesTab;
+        private readonly Tile[] _takes=new Tile[PawCompanion.NuoTakeNames.Length];
+        private bool _showTakes;
         private bool _showPoses;
         private readonly Tile _sound, _turn;
         private readonly Random _random = new Random();
@@ -51,10 +54,10 @@ namespace CatCursorWin
             for (int i = 0; i < PawCompanion.Names.Length; i++)
             {
                 CatCoat coat = (CatCoat)i;
-                bool five = i >= 4 && i < 9;
-                int row = i < 4 ? 79 : five ? 185 : 265;
-                int col = i < 4 ? i : five ? i - 4 : i - 9;
-                Tile skin = Add(Kind.Skin, PawCompanion.Names[i], 322 + col * (five ? 73 : 91), row, five ? 66 : 85, 74,
+                int row = i < 4 ? 79 : i < 10 ? 185 : 265;
+                int col = i < 4 ? i : i < 10 ? i-4 : i-10;
+                int pitch = i < 4 ? 91 : i < 10 ? 61 : 73;
+                Tile skin = Add(Kind.Skin, PawCompanion.Names[i], 322 + col * pitch, row, pitch - (i<4?6:7), 74,
                     delegate { onCoat(coat); }, delegate { return state.Coat == coat; }, i);
                 skin.AccessibleName = (i < 4 ? "经典伙伴 " : "3D 伙伴 ") + skin.Text;
             }
@@ -72,7 +75,13 @@ namespace CatCursorWin
                     delegate { onScale(factor); }, delegate { return Math.Abs(state.Scale - factor) < .05f; });
             }
             Add(Kind.Switch, "显示角色", 20, 458, 120, 32, onToggleVisible, getVisible);
+            _takesTab = Add(Kind.Voice, "10 段原声", 395, 343, 83, 27, delegate {
+                _showTakes = !_showTakes;
+                _showPoses = false;
+                RefreshUi();
+            });
             _posesTab = Add(Kind.Segment, "更多动作", 489, 343, 88, 27, delegate {
+                _showTakes = false;
                 _showPoses = !_showPoses;
                 RefreshUi();
             });
@@ -93,12 +102,26 @@ namespace CatCursorWin
                 _poses[i] = Add(Kind.Action,names[i],322 + i%5*73,373 + i/5*43,66,38,
                     delegate { onDemo(action); },null,16+i);
             }
+            for(int i=0; i<_takes.Length; i++)
+            {
+                CatAction action=CatAction.NuoOriginal+i;
+                _takes[i]=Add(Kind.Voice, PawCompanion.NuoTakeNames[i],322+i%5*73,373+i/5*43,66,38,
+                    delegate { onDemo(action); });
+                _takes[i].AccessibleName="糯糯原声 "+_takes[i].Text;
+            }
             for (int i=0; i<_voices.Length; i++)
             {
                 int line = i;
                 _voices[i] = Add(Kind.Voice, Paw.PhoebeVoice.Titles[i], 322 + 122*i, 459, 114, 38,
-                    delegate { onDemo((state.IsDoro ? CatAction.DoroHello : CatAction.PhoebeWow) + line); });
+                    delegate { onDemo((state.IsNuonuo ? CatAction.NuoCall : state.IsDoro ? CatAction.DoroHello : CatAction.PhoebeWow) + line); });
                 _voices[i].AccessibleName = "点播" + _voices[i].Text;
+            }
+            for(int i=0;i<_replies.Length;i++)
+            {
+                int number=i;
+                _replies[i]=Add(Kind.Voice,Paw.SongbaoVoice.Titles[i],322+73*i,459,66,38,
+                    delegate { onDemo(CatAction.SongPromise+number); });
+                _replies[i].AccessibleName="点播松宝短音"+_replies[i].Text;
             }
             Add(Kind.Check, "开机自启", 19, 516, 104, 30, onToggleAutoStart, delegate { return _autoStart; });
             Add(Kind.Check, "显示骨骼", 139, 516, 97, 30, onToggleBones, delegate { return state.ShowBones; });
@@ -221,7 +244,11 @@ namespace CatCursorWin
             Box(g, Track, 96, 353, 204, 38, 10);
             Box(g, Track, 96, 402, 204, 38, 10);
             using (Pen rule = new Pen(Line)) g.DrawLine(rule, 20, 507, 680, 507);
-            if (_showPoses && _state.IsBiped)
+            if (_showPoses && _state.IsSongbao)
+                Caption(g, _state.SoundEnabled ? "每组有 3 段短音，点击轮换" : "已静音，仍会送贴纸", Muted, 11.8f, 465, 416, 215, 38);
+            else if (_showPoses && _state.IsNuonuo)
+                Caption(g, _state.SoundEnabled ? "试试糯糯的招牌动作" : "已静音，仍可预览表情", Muted, 11.8f, 465, 416, 215, 38);
+            else if (_showPoses && _state.IsBiped)
                 Caption(g, _state.SoundEnabled ? "点击下方台词试听" : "语音已关闭，可预览口型", Muted, 11.8f, 465, 416, 215, 38);
             else if (_showPoses)
                 Caption(g, "在左侧舞台移动鼠标，试试视线跟随和摸头。", Muted, 12, 322, 458, 358, 38);
@@ -250,6 +277,7 @@ namespace CatCursorWin
                     if (index >= Paw.Cat.Doro) pose=Paw.Posture.Stand();
                     pose.yaw = -.25;
                     pose.look.x = .2;
+                    if(index==Paw.Cat.Songbao){pose.yaw=-.75;pose.look.x=0;}
                     pose.open = 1;
                     cat.Draw(g, index, pose, 1.5);
                 }
@@ -371,10 +399,13 @@ namespace CatCursorWin
                     GraphicsState save = g.Save();
                     g.TranslateTransform(w/2, 11);
                     int glyph = _index > 9 ? _index + 1 : _index;
-                    if (_index == 4 && _panel._state.IsBiped) glyph = _panel._state.IsPhoebe ? 25 : 24;
+                    if (_index == 4 && _panel._state.IsSongbao) glyph=28;
+                    if (_index == 4 && _panel._state.IsBiped) glyph = _panel._state.IsNuonuo ? 27 : _panel._state.IsPhoebe ? 25 : 24;
                     if (_index == 9 && _panel._state.Coat == CatCoat.Frog) glyph = 10;
-                    if (_index == 9 && (_panel._state.IsPhoebe || _panel._state.IsDoro)) glyph = 26;
-                    ActionGlyph(g, glyph, _hot ? Accent : Muted);
+                    if (_index == 9 && (_panel._state.HasVoice || _panel._state.IsDoro)) glyph = 26;
+                    if(_index==2 && _panel._state.IsSongbao)
+                        g.DrawImage(Paw.SongbaoMesh.Excellent,-9,-9,18,18);
+                    else ActionGlyph(g, glyph, _hot ? Accent : Muted);
                     g.Restore(save);
                     Caption(g, Text, text, 11.5f, 0, 17, w, 20);
                 }
@@ -539,12 +570,33 @@ namespace CatCursorWin
                         g.DrawEllipse(p,-6,-6,12,12);
                     }
                 }
+                else if (i == 27)
+                {
+                    g.RotateTransform(22);
+                    Box(g, color,-4.5f,-7.5f,9,15,2);
+                    g.FillEllipse(Brushes.White,-2,-2,4,4);
+                    g.FillEllipse(Brushes.Pink,-3,-6,2.8f,2.8f);
+                    g.DrawLine(Pens.White,-2,4,2,4);
+                }
                 else if (i == 26)
                 {
                     for(int k=-2;k<=2;k++)
                     {
                         float half = k==0?7:Math.Abs(k)==1?4:2;
                         g.DrawLine(p,k*3,-half,k*3,half);
+                    }
+                }
+                else if (i == 28)
+                {
+                    using (var cone = new SolidBrush(Color.FromArgb(154,88,52)))
+                    using (var scale = new SolidBrush(Color.FromArgb(239,181,100)))
+                    using (var leaf = new SolidBrush(Color.FromArgb(108,162,70)))
+                    {
+                        g.FillEllipse(cone,-5.6f,-5.7f,11.2f,13);
+                        g.FillEllipse(leaf,0,-7,5.5f,2.7f);
+                        for(int j=0;j<3;j++)
+                            for(int k=0;k<3;k++)
+                                g.FillEllipse(scale,k*3-4.28f+(j%2)*.72f,j*3.45f-4,2.44f,2.9f);
                     }
                 }
                 else if (i == 24)
@@ -599,29 +651,40 @@ namespace CatCursorWin
             _autoStart = SettingsStore.IsAutoStartEnabled();
             bool frog = _state.Coat == CatCoat.Frog;
             if (!_state.Is3D) _showPoses = false;
+            if (!_state.IsNuonuo) _showTakes=false;
+            _takesTab.Visible = _state.IsNuonuo;
+            _takesTab.Text = _takesTab.AccessibleName = _showTakes ? "返回互动" : "10 段原声";
+            foreach(var take in _takes)take.Visible=_showTakes;
             _turn.Visible = _posesTab.Visible = _state.Is3D;
-            _posesTab.Text = _posesTab.AccessibleName = _showPoses ? "返回互动" : _state.IsBiped ? "动作和语音" : "更多动作";
+            _posesTab.Text = _posesTab.AccessibleName = _showPoses ? "返回互动" : _state.HasVoice ? "动作和语音" : "更多动作";
             foreach (var tile in _poses) tile.Visible = _showPoses;
+            foreach (var tile in _replies) tile.Visible = _showPoses && _state.IsSongbao;
             for (int i=0;i<_voices.Length;i++)
             {
                 var tile=_voices[i];
-                tile.Visible = _state.Coat==CatCoat.Doro || (_showPoses && _state.IsBiped);
-                tile.Text = _state.IsDoro ? Paw.DoroVoice.Titles[i] : Paw.PhoebeVoice.Titles[i];
-                tile.AccessibleName = "点播" + tile.Text;
+                tile.Visible = _state.Coat==CatCoat.Doro || (_showPoses && _state.IsBiped) || _showTakes;
+                tile.Text = _state.IsNuonuo ? PawCompanion.NuoLabels[i] : _state.IsDoro ? Paw.DoroVoice.Titles[i] : Paw.PhoebeVoice.Titles[i];
+                tile.AccessibleName = (_state.IsNuonuo && i>0 ? "专属动作" : "点播") + tile.Text;
             }
-            _sound.Text = _sound.AccessibleName = frog ? "笑声" : _state.IsPhoebe || _state.IsDoro ? "角色语音" : _state.Is3D ? "互动音效" : "喵声";
+            _sound.Text = _sound.AccessibleName = frog ? "笑声" : _state.HasVoice || _state.IsDoro ? "角色语音" : _state.Is3D ? "互动音效" : "喵声";
             for (int i = 0; i < _demos.Length; i++)
             {
                 var demo = _demos[i];
-                demo.Visible = !_showPoses && (i < 10 || _state.Is3D);
+                demo.Visible = !_showTakes && !_showPoses && (i < 10 || _state.Is3D);
                 demo.Text = frog && i == 9 ? "大笑" : _state.Is3D || i >= 10 ? PawCompanion.Labels[i] : OriginalActions[i];
+                if (_state.IsSongbao)
+                {
+                    if(i==2) demo.Text="超棒贴纸";
+                    if(i==4) demo.Text="推松果";
+                    if(i==9) demo.Text="等等我";
+                }
                 if (_state.IsDoro3D && i==4) demo.Text="推橘子";
                 if (_state.IsDoro && i==9) demo.Text="说话";
                 if (_state.IsDoro3D && i<3) demo.Text=i==0 ? "左手" : i==1 ? "右手" : "双手";
-                if (_state.IsPhoebe)
+                if (_state.IsPhoebe || _state.IsNuonuo)
                 {
                     if (i<3) demo.Text=i==0 ? "左手" : i==1 ? "右手" : "双手";
-                    if (i==4) demo.Text="推雪球";
+                    if (i==4) demo.Text=_state.IsNuonuo ? "抱遥控器" : "推雪球";
                     if (i==9) demo.Text="说话";
                 }
                 demo.AccessibleName = "试玩" + demo.Text;

@@ -27,6 +27,7 @@ internal sealed partial class Cat : IDisposable
     }
     void Solve()
     {
+        if (coat==Songbao) { SolveSongbao(); return; }
         if (Biped) { SolveDoro(); return; }
         squish=Ease.Bound(p.scale,.68,1.32);
         wide=1/Math.Sqrt(squish);
@@ -197,6 +198,8 @@ internal sealed partial class Cat : IDisposable
     }
     void Build()
     {
+        if (coat==Songbao) { BuildSongbao(); return; }
+        if (coat==Nuonuo) { BuildNuonuo(); return; }
         if (coat==Phoebe) { BuildPhoebe(); return; }
         if (coat==Doro) { BuildDoro(); return; }
         for(int i=0;i<=Segments;i++)

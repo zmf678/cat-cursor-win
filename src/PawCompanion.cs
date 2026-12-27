@@ -9,7 +9,7 @@ namespace CatCursorWin
     internal sealed partial class PawCompanion : IDisposable
     {
         internal static readonly string[] Names =
-            { "黑猫", "橘猫", "Doro", "奶蛙", "黑猫", "橘猫", "爱心白", "三花", "银虎斑", "狸花", "暹罗", "Doro 3D", "菲比啾比" };
+            { "黑猫", "橘猫", "Doro", "奶蛙", "黑猫", "橘猫", "爱心白", "三花", "银虎斑", "狸花", "暹罗", "Doro 3D", "菲比啾比", "糯糯", "松宝" };
         internal static readonly CatAction[] Actions = {
             CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Scroll, CatAction.Drag,
             CatAction.Load, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Meow,
@@ -37,6 +37,8 @@ namespace CatCursorWin
             {
                 Posture pose = Animal.pose;
                 ApplySpeech(ref pose);
+                ApplyNuo(ref pose);
+                PoseSongbao(ref pose);
                 if (_turn >= 0) pose.yaw += Ease.Tau * Ease.Smooth(_turn / 2.90);
                 return pose;
             }
@@ -67,6 +69,8 @@ namespace CatCursorWin
             _line = null;
             _requestedLine = -1;
             _speakingPet = false;
+            _nuoDemo=CatAction.Idle; _nuoActive=false;
+            ClearSongbao();
             _stageLimit = 3;
             _rapid = 0;
             StopSound();
@@ -76,6 +80,27 @@ namespace CatCursorWin
         {
             _turn = action == CatAction.Turn ? 0 : -1;
             _requestedLine = -1;
+            _nuoDemo=CatAction.Idle;
+            if (action == CatAction.NuoDance || action == CatAction.NuoTurn)
+            {
+                _nuoDemo=action;
+                _nuoAge=0;
+                _pending="idle";
+                return;
+            }
+            if(action>=CatAction.NuoOriginal && action<=CatAction.NuoQuiet)
+            {
+                _requestedLine=action-CatAction.NuoOriginal;
+                _pending="meow";
+                return;
+            }
+            if(action>=CatAction.SongPromise && action<=CatAction.SongFollow)
+            {
+                _requestedLine=action-CatAction.SongPromise;
+                _pending=_requestedLine==1?"pawBoth":_requestedLine==0?"pet":"meow";
+                return;
+            }
+            if(action == CatAction.NuoCall)action=CatAction.Meow;
             if ((action >= CatAction.PhoebeWow && action <= CatAction.PhoebeBa) ||
                 (action >= CatAction.DoroHello && action <= CatAction.DoroOrange))
             {
@@ -118,7 +143,7 @@ namespace CatCursorWin
             var frame = new FrameInput {
                 x = mouse.CursorX - area.Left, y = mouse.CursorY - area.Top,
                 unit = unit, width = area.Width, height = area.Height, dt = dt, time = time,
-                reset = reset, stage = stage, sticky = !stage && settings.Mode == FollowMode.Sticky,
+                songbao = settings.IsSongbao, reset = reset, stage = stage, sticky = !stage && settings.Mode == FollowMode.Sticky,
                 fastRest = false, toy = CursorToys.Laser, toyReaction = stage && mouse.ChasingDot,
                 press = press, scroll = mouse.ScrollDelta, volume = meow ? 1 : 0,
                 grab = mouse.IsDragging, busy = mouse.SystemBusy, demo = _pending
@@ -127,8 +152,10 @@ namespace CatCursorWin
             double oldX=Animal.x, oldY=Animal.y;
             string before = reset ? null : Animal.state;
             Animal.Step(frame);
+            AdvanceNuo(settings,frame);
+            _songPanel=frame.stage && !frame.toyReaction;
             bool speak = StepSpeech(settings, before, frame.demo);
-            if (reset || !settings.IsBiped || Animal.pose.stretch < .02) _fruitRoll=0;
+            if (reset || !settings.HasVoice || Animal.pose.stretch < .02) _fruitRoll=0;
             else
             {
                 double travel=((Animal.x-oldX)*Math.Sin(Animal.pose.yaw)
@@ -148,7 +175,8 @@ namespace CatCursorWin
                 double rise = p.offset.y + p.head.y * .93 + 36 + 28 * p.call + 12 * p.hearts;
                 if (Animal.state == "pounce") rise = Math.Max(rise, 134);
                 if (Animal.state == "meow") rise = Math.Max(rise, 128);
-                if (_line != null) rise = Math.Max(rise, 132 + p.offset.y);
+                if(settings.IsSongbao) rise=Math.Max(98+(p.songRolling?0:p.offset.y),p.sticker>0?109:0);
+                else if (_line != null) rise = Math.Max(rise, 132 + p.offset.y);
                 float target = (float)(195 / Math.Max(75, rise));
                 _stageLimit = (float)Ease.Mix(_stageLimit, target, Ease.Follow(target < _stageLimit ? 22 : 6, dt));
             }
@@ -158,10 +186,10 @@ namespace CatCursorWin
                 return;
             }
             EnsureEffects();
-            if (settings.IsBiped)
+            if (settings.HasVoice)
             {
                 if (speak) _effects.Speak(_line);
-                else if (_line == null)
+                else if (_line == null && !settings.IsSongbao)
                 {
                     // Keep non-vocal impact/rolling effects without interrupting a line.
                     bool roll = settings.IsDoro3D && Animal.state == "roll";
@@ -206,7 +234,7 @@ namespace CatCursorWin
                 g.Clear(Color.Transparent);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                Cat cat = Model(_unit > 1.85f ? 3 : 2);
+                Cat cat = Model(state.IsNuonuo ? (_unit > 2.4f ? 4 : 3) : _unit > 1.85f ? 3 : 2);
                 cat.DrawDirect(surface.Pixels, side, g, cx, cy, _unit, state.FurIndex, RenderPose, _time);
                 if (state.ShowBones)
                 {

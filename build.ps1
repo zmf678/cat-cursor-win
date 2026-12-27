@@ -124,6 +124,15 @@ $DoroSounds = 'Hello','Reply','Cheer','Orange','Soft' | ForEach-Object {
     $clip = Join-Path $Root "assets\Doro\$name"
     "/resource:$clip,$name"
 }
+$SongbaoAssets = Get-ChildItem -LiteralPath (Join-Path $Root 'assets\Songbao') -File | Where-Object {
+    $_.Extension -in '.wav','.mesh','.png'
+} | Sort-Object Name | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
+$NuoArt = Join-Path $Root 'assets\Nuonuo\Reference.gif'
+$NuoSounds = 'Call','Bright','Gentle','Sleepy','Excited','Long','Ask','Surprise','Curious','Quiet' | ForEach-Object {
+    $name = "Nuonuo$_.wav"
+    $clip = Join-Path $Root "assets\Nuonuo\$name"
+    "/resource:$clip,$name"
+}
 $PawLicense = Join-Path $Root 'PawCursor.LICENSE.txt'
 $License = Join-Path $Root 'LICENSE'
 
@@ -144,7 +153,7 @@ $License = Join-Path $Root 'LICENSE'
     /reference:System.Windows.Forms.dll `
     "/resource:$PawLicense,PawCursor.LICENSE.txt" `
     "/resource:$License,CatCursorWin.LICENSE.txt" `
-    @PawSounds @PhoebeSounds @DoroSounds `
+    @SongbaoAssets @PawSounds @PhoebeSounds @DoroSounds @NuoSounds "/resource:$NuoArt,Nuonuo.gif" `
     $Sources
 
 if ($LASTEXITCODE -ne 0) {
@@ -159,7 +168,7 @@ if ($Test) {
             "/resource:$LaughFile,CatCursorWin.FrogLaugh.wav" "/resource:$Views,CatCursorWin.FrogViews.png" "/resource:$DoroViews,CatCursorWin.DoroViews.png" `
             "/resource:$PoseFile,CatCursorWin.FrogPoses.png" "/resource:$FrameFile,CatCursorWin.FrogLaugh.png" `
             "/resource:$PawLicense,PawCursor.LICENSE.txt" "/resource:$License,CatCursorWin.LICENSE.txt" `
-            @PawSounds @PhoebeSounds @DoroSounds @Sources (Join-Path $Root 'tests\CompanionTests.cs')
+            @SongbaoAssets @PawSounds @PhoebeSounds @DoroSounds @NuoSounds "/resource:$NuoArt,Nuonuo.gif" @Sources (Join-Path $Root 'tests\CompanionTests.cs') (Join-Path $Root 'tests\SongbaoRollTests.cs') (Join-Path $Root 'tools\SongbaoPreview.cs')
         if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
         & $testExe $OutExe
         if ($LASTEXITCODE -ne 0) { throw "Regression test failed ($LASTEXITCODE)" }

@@ -16,7 +16,7 @@ namespace CatCursorWin
         {
             get
             {
-                float factor = _state.IsBiped ? 1.85f : _state.Is3D ? 1.62f : _state.Coat == CatCoat.Frog ? 1.48f : 1.85f;
+                float factor = _state.IsSongbao ? 1.93f : _state.IsBiped ? 1.85f : _state.Is3D ? 1.62f : _state.Coat == CatCoat.Frog ? 1.48f : 1.85f;
                 float zoom = factor * (1 + (_state.Scale - 1) * .5f);
                 if (_state.Coat==CatCoat.Doro && _state.DoroWords!=null) return Math.Min(zoom,1.90f);
                 return _state.Is3D ? Math.Min(zoom, _paw.StageLimit) : zoom;
@@ -32,7 +32,7 @@ namespace CatCursorWin
             {
                 mouse.LeftClicked = mouse.RightClicked = mouse.MiddleClicked = mouse.IsDragging = mouse.LeftDown = false;
                 mouse.ScrollDelta = 0;
-                x = GroundX - (_state.IsPhoebe ? 3 : 31);
+                x = GroundX - (_state.IsNuonuo ? 1 : _state.IsPhoebe ? 3 : 31);
                 y = GroundY + 19;
             }
             mouse.ShakeHard = mouse.ShakeGentle = mouse.SystemBusy = false;
@@ -93,19 +93,23 @@ namespace CatCursorWin
                 _renderer.RenderAt(g, 0, 0, _state);
             }
             g.Restore(save);
-            if ((!_state.IsBiped || _paw.RenderPose.words == null) &&
+            if (!(_state.IsSongbao && _paw.RenderPose.sticker>0) && (!_state.IsBiped || _paw.RenderPose.words == null) &&
                 (_state.Coat != CatCoat.Doro || _state.DoroWords == null))
             {
                 Caption(g, PawCompanion.Names[(int)_state.Coat], Ink, 18, 36, 66, 100, 28, true, true);
                 Box(g, Color.FromArgb(215, Color.White), 215, 67, 70, 24, 12);
-                Caption(g, _state.IsPhoebe ? "原声互动" : _state.IsDoro3D ? "粉色玫瑰" : _state.Is3D ? "3D 猫咪" : "经典伙伴", Accent, 11.5f, 215, 67, 70, 24, true);
+                Caption(g, _state.IsSongbao ? "松宝 3D" : _state.IsNuonuo ? "糯糯 3D" : _state.IsPhoebe ? "原声互动" : _state.IsDoro3D ? "粉色玫瑰" : _state.Is3D ? "3D 猫咪" : "经典伙伴", Accent, 11.5f, 215, 67, 70, 24, true);
             }
             string tip = _state.Is3D ? "在猫头或背上轻轻来回抚摸" : "在这里试试点击、拖动和滚轮";
+            if (_state.IsSongbao) tip = _showPoses ? "轻点「超棒贴纸」，收下松宝的鼓励" : "中键收贴纸，拖动推松果";
             if (_state.IsDoro3D) tip = _showPoses ? "点击台词试听，试试推橘子" : "左键拖动推橘子，点「动作和语音」试听";
             if (_state.Coat == CatCoat.Doro) tip = "左键扑星星，右键送心，中键欢呼";
-            if (_state.Is3D && !_state.IsBiped && _paw.ActionName == "pet") tip = "呼噜噜…";
+            if (_state.Is3D && !_state.HasVoice && _paw.ActionName == "pet") tip = "呼噜噜…";
             if (_state.IsPhoebe)
                 tip = _showPoses ? "点下方台词，看菲比边说边动" : "按住左键推雪球，点「动作和语音」试听";
+            if (_state.IsNuonuo)
+                tip = _showTakes ? (_state.SoundEnabled ? "点选语气试听，点「糯糯」轮换播放" : "已静音，打开「角色语音」即可试听") :
+                    _showPoses ? "试试「委屈回头」和「左右摇摆」" : "点「10 段原声」试听，拖动抱遥控器";
             Caption(g, tip, Color.FromArgb(111,75,85), 12.5f, 24, 301, 272, 36);
         }
 

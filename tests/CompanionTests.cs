@@ -20,7 +20,7 @@ namespace CatCursorWin
         }
     }
 
-    internal static class CompanionTests
+    internal static partial class CompanionTests
     {
         private static int rendered;
         private static readonly string[] Commands = { "pawLeft", "pawRight", "pawBoth", "roll", "stretch",
@@ -39,8 +39,10 @@ namespace CatCursorWin
                 NativeMethods.EnablePerMonitorDpiAwareness();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                VerifySongbaoRoll();
                 VerifyPanel();
                 VerifySettingsAndClassic();
+                VerifyUpgradeProfiles();
                 VerifyResources(args[0]);
                 VerifyActions();
                 VerifyMovement();
@@ -48,9 +50,13 @@ namespace CatCursorWin
                 VerifyMandarin();
                 VerifyPhoebe();
                 VerifyDoroVoices();
+                VerifyNuonuo();
+                VerifySongbao(args[0]);
                 using(var model=new Cat(2)) Check(model.CheckBun(),"Doro bun tint or drift");
                 CompareMotion();
-                Console.WriteLine("PASS - " + rendered + " DIB frames, 13 choices, 15 shared gestures, 7 additional actions + turn, 11 cues and 8 voice clips, 4 DPI scales");
+                var film=Environment.GetEnvironmentVariable("CAT_SONGBAO_FILM");
+                if(!String.IsNullOrEmpty(film))PawCompanion.ExportSongbaoFilm(film);
+                Console.WriteLine("PASS - " + rendered + " DIB frames, 15 choices, 15 shared gestures, 7 additional actions + turn, 11 cues and 33 voice clips, 4 DPI scales");
                 return 0;
             }
             catch (Exception e)
@@ -120,6 +126,12 @@ namespace CatCursorWin
             foreach (string resource in assembly.GetManifestResourceNames())
                 if (resource.StartsWith("Phoebe") && resource.EndsWith(".wav")) embeddedVoice.Add(resource);
             Check(embeddedVoice.SetEquals(new[]{"PhoebeWow.wav","PhoebeChirp.wav","PhoebeBa.wav"}),"Unexpected voice resources");
+            using(var voice=assembly.GetManifestResourceStream("NuonuoCall.wav"))
+            using(var art=assembly.GetManifestResourceStream("Nuonuo.gif"))
+                Check(voice!=null && voice.Length>60000 && art!=null && art.Length>300000, "Nuonuo assets");
+            foreach (var take in PawCompanion.NuoFiles)
+                using(var stream=assembly.GetManifestResourceStream("Nuonuo"+take+".wav"))
+                    Check(stream!=null && stream.Length>25000,"Nuonuo take "+take);
             foreach (var name in DoroVoice.Sounds)
                 using(var stream=assembly.GetManifestResourceStream(name+".wav"))
                     Check(stream!=null && stream.Length>28000,"Doro speech "+name);
@@ -213,12 +225,12 @@ namespace CatCursorWin
                     }
                 }
             }
-            Check(colors.Count == 9, "Coat uniqueness");
+            Check(colors.Count == 11, "Coat uniqueness");
         }
 
         private static void VerifyMovement()
         {
-            foreach (CatCoat coat in new[] { CatCoat.PawWhite, CatCoat.Doro3D, CatCoat.Phoebe3D })
+            foreach (CatCoat coat in new[] { CatCoat.PawWhite, CatCoat.Doro3D, CatCoat.Phoebe3D, CatCoat.Nuonuo3D, CatCoat.Songbao3D })
             using (var paw = new PawCompanion())
             {
                 var s = new CatState { Coat = coat };
@@ -349,11 +361,13 @@ namespace CatCursorWin
             var black = new CatState { Coat = CatCoat.PawBlack, SoundEnabled=false };
             var doro = new CatState { Coat = CatCoat.Doro3D, SoundEnabled=false };
             var phoebe = new CatState { Coat=CatCoat.Phoebe3D, SoundEnabled=false };
+            var nuo = new CatState { Coat=CatCoat.Nuonuo3D, SoundEnabled=false };
             var area = new Rectangle(-1000, 0, 2400, 1200);
             var actions = new HashSet<string>();
             using (var catModel = new Cat(2))
             using (var doroModel = new Cat(2))
             using (var phoebeModel = new Cat(2))
+            using (var nuoModel = new Cat(2))
             using (var dib = new LayeredSurface(224,224))
             using (var alt = new LayeredSurface(224,224))
             using (var g = Graphics.FromImage(dib.Bitmap))
@@ -362,6 +376,7 @@ namespace CatCursorWin
             using (var a = new PawCompanion(36))
             using (var b = new PawCompanion(36))
             using (var c = new PawCompanion(36))
+            using (var d = new PawCompanion(36))
             {
                 double time = 0, dt = 1.0/rate;
                 Action<MouseSnapshot,bool> frame = delegate(MouseSnapshot input, bool render)
@@ -370,9 +385,12 @@ namespace CatCursorWin
                     a.Step(black,input,area,1,time,dt,false,false);
                     b.Step(doro,input,area,1,time,dt,false,false);
                     c.Step(phoebe,input,area,1,time,dt,false,false);
+                    d.Step(nuo,input,area,1,time,dt,false,false);
+                    Check(b.Animal.pose.Equals(d.Animal.pose),"Nuonuo motion drift");
                     Check(b.Animal.pose.Equals(c.Animal.pose), "Phoebe motion drift");
                     if (!doroModel.CheckJoint(b.RenderPose,Cat.Doro,time) ||
-                        !phoebeModel.CheckJoint(c.RenderPose,Cat.Phoebe,time))
+                        !phoebeModel.CheckJoint(c.RenderPose,Cat.Phoebe,time) ||
+                        !nuoModel.CheckJoint(d.RenderPose,Cat.Nuonuo,time))
                         throw new InvalidDataException("Detached joint "+b.ActionName+" at "+rate+" fps / "+time);
                     Check(a.ActionName==b.ActionName && a.Animal.hit==b.Animal.hit && a.Animal.voice==b.Animal.voice &&
                         a.Animal.ball==b.Animal.ball && a.Animal.x==b.Animal.x && a.Animal.y==b.Animal.y &&
@@ -404,14 +422,14 @@ namespace CatCursorWin
                     CatAction.Scratch,CatAction.Butterfly,CatAction.Knead,CatAction.Pet,CatAction.Load,CatAction.LieDown,
                     CatAction.Sleep,CatAction.WakeUp})
                 {
-                    a.Preview(action); b.Preview(action); c.Preview(action);
+                    a.Preview(action); b.Preview(action); c.Preview(action); d.Preview(action);
                     int count=action==CatAction.ShakeHard ? 4*rate : action==CatAction.Pounce ? rate : 2*rate;
                     for (int i=0;i<count;i++) frame(snap,i%(rate/3)==0 || (i==rate/8 && CatState.IsClick(action)));
                 }
             }
             foreach(string command in Commands) Check(actions.Contains(command),"Missing action " + command);
-            Console.WriteLine("PASS - shared gait and gesture timing, " + (2*pairs) +
-                " Doro/Phoebe neck checks at 30, 60 and 120 fps");
+            Console.WriteLine("PASS - shared gait and gesture timing, " + (3*pairs) +
+                " Doro/Phoebe/Nuonuo neck checks at 30, 60 and 120 fps");
         }
 
         private static void VerifyMandarin()
@@ -623,6 +641,225 @@ namespace CatCursorWin
             Console.WriteLine("PASS - both Doros, 5 recordings, gesture cues, muting, captions and switching");
         }
 
+        private static void VerifyUpgradeProfiles()
+        {
+            var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CatCursor-" + Guid.NewGuid().ToString("N")));
+            string main = Path.Combine(temp.FullName, "settings.ini");
+            string preview = Path.Combine(temp.FullName, "settings-songbao.ini");
+            try
+            {
+                var state = new CatState();
+                SettingsStore.LoadProfile(state, main);
+                Check(state.IsSongbao, "New profile");
+                const string original = "Coat=Songbao3D\nMode=Sticky\nScale=1.35\nSound=0";
+                File.WriteAllText(preview, original);
+                SettingsStore.LoadProfile(state, main);
+                Check(state.IsSongbao && state.Mode==FollowMode.Sticky && state.Scale==1.35f && !state.SoundEnabled,
+                    "Songbao preview fallback");
+                File.WriteAllText(main, "Coat=Nuonuo3D\nMode=Companion\nScale=0.75\nSound=1");
+                SettingsStore.LoadProfile(state, main);
+                Check(state.IsNuonuo && state.Mode==FollowMode.Companion && state.Scale==.75f && state.SoundEnabled,
+                    "Main profile priority");
+                Check(File.ReadAllText(preview)==original, "Preview settings overwritten");
+            }
+            finally
+            {
+                File.Delete(main); File.Delete(preview); temp.Delete();
+            }
+        }
+
+        private static void VerifySongbao(string exe)
+        {
+            var app=Assembly.Load(File.ReadAllBytes(exe));
+            var s=new CatState {Coat=CatCoat.Songbao3D, SoundEnabled=true};
+            var snap=new MouseSnapshot {CursorX=144,CursorY=220};
+            double now=0;
+            using(var host=new Panel { Size=new Size(1440,1140) })
+            using(var paw=new PawCompanion(502))
+            using(var form=new SettingsPopupForm(s,paw,()=>true,()=>false,c=>s.Coat=c,delegate{},delegate{},delegate{},
+                delegate{},delegate{},delegate{},delegate{},paw.Preview,delegate{}))
+            using(var dib=new LayeredSurface(224,224))
+            {
+                var fx=paw.UseSilentAudio();
+                form.TopMost=false;form.TopLevel=false;host.Controls.Add(form);
+                host.CreateControl();form.Visible=true;form.LayoutForScale(1.5f);
+                Action tick=delegate {
+                    paw.Step(s,snap,PawCompanion.StageArea,1,now+=1.0/60,1.0/60,true,true);
+                };
+                Action<string> capture=delegate(string name) {
+                    var dir=Environment.GetEnvironmentVariable("CAT_SONGBAO_QA");
+                    if(string.IsNullOrEmpty(dir))return;
+                    using(var bmp=new Bitmap(form.Width,form.Height))
+                    {
+                        form.DrawToBitmap(bmp,form.ClientRectangle);
+                        bmp.Save(Path.Combine(dir,name+".png"),System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                };
+                for(int i=0;i<55;i++)tick();
+                capture("panel");
+                foreach(Button b in form.Controls)if(b.Text=="动作和语音")b.PerformClick();
+                int group=0;
+                foreach(Button b in form.Controls)
+                {
+                    if(!b.Visible || !b.AccessibleName.StartsWith("点播松宝"))continue;
+                    Check(b.Text==SongbaoVoice.Titles[group],"Songbao context");
+                    for(int index=0;index<3;index++)
+                    {
+                        var voice=SongbaoVoice.Get(group,index);
+                        using(var stream=app.GetManifestResourceStream(voice.sound+".wav"))
+                            Check(stream!=null && stream.Length==voice.pcm.Length && voice.seconds>.45 && voice.seconds<2.35,"Songbao PCM");
+                        fx.Tested.Clear();b.PerformClick();
+                        bool moving=false,sticker=false;
+                        for(int frame=0;frame<142;frame++)
+                        {
+                            tick();var pose=paw.RenderPose;
+                            moving|=pose.mouth>.26;
+                            sticker|=pose.sticker>.2;
+                            if(frame==24 && group==1 && index==0)capture("sticker");
+                            if(frame%24==0){paw.RenderDesktop(dib,s); Pixels(dib);}
+                        }
+                        Check(fx.Tested.SetEquals(new[]{voice.sound}) && moving && sticker==(group==1)
+                              && paw.RenderPose.sticker==0, "Songbao reply "+voice.sound);
+                    }
+                    group++;
+                }
+                Check(group==5,"Songbao reply buttons");
+                // Leave the shared panel open while switching from five groups
+                // to ten individual recordings and then back to Songbao.
+                s.Coat=CatCoat.Nuonuo3D; paw.Reset(); form.RefreshUi(); tick();
+                foreach(Button b in form.Controls)
+                    if(b.Visible && b.Text=="10 段原声") b.PerformClick();
+                int takes=0;
+                foreach(Button b in form.Controls)
+                {
+                    if(!b.Visible)continue;
+                    if(b.AccessibleName.StartsWith("糯糯原声 "))takes++;
+                    Check(!b.AccessibleName.StartsWith("点播松宝"),"Songbao tab leaked");
+                }
+                Check(takes==10,"Nuonuo take buttons after Songbao");
+                capture("nuonuo");
+                s.Coat=CatCoat.Songbao3D; paw.Reset(); form.RefreshUi(); tick();
+                foreach(Button b in form.Controls)
+                    Check(!b.Visible || !b.AccessibleName.StartsWith("糯糯原声 "),"Nuonuo tab leaked");
+                fx.Tested.Clear();
+                paw.Preview(CatAction.Drag);
+                for(int i=0;i<33;i++)tick();
+                paw.RenderDesktop(dib,s);Pixels(dib);
+                Check(paw.TestedModel.VisibleProp && fx.Tested.Contains("Songbao51"),"Cone");
+                capture("pinecone");
+                paw.Reset();fx.Tested.Clear();tick();
+                snap.MiddleClicked=true;tick();snap.MiddleClicked=false;
+                for(int i=0;i<29;i++)tick();
+                Check(paw.RenderPose.sticker>0 && fx.Tested.SetEquals(new[]{"Songbao21"}),"Middle click");
+                for(int i=0;i<45;i++){snap.MiddleClicked=i%9==0;tick();}
+                Check(fx.Tested.Count==1,"Songbao repeated sounds");
+                snap.MiddleClicked=false;
+                s.SoundEnabled=false;fx.Tested.Clear();paw.Preview(CatAction.SongSticker);
+                for(int i=0;i<29;i++)tick();
+                Check(fx.Tested.Count==0 && paw.RenderPose.sticker>0,"Quiet reward");
+                s.Coat=CatCoat.PawWhite;tick();
+                Check(paw.RenderPose.sticker==0,"Songbao reward leaked");
+                s.Coat=CatCoat.Songbao3D;paw.Reset();paw.Preview(CatAction.Turn);
+                bool away=false;
+                for(int i=0;i<188;i++)
+                {
+                    tick();away|=Math.Cos(paw.RenderPose.yaw)<-.96;
+                    if(i%7==0){paw.RenderDesktop(dib,s);Pixels(dib);}
+                }
+                Check(away,"Songbao missing rear");
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<100;i++){tick();paw.RenderDesktop(dib,s);}
+                Console.WriteLine("PASS - Songbao, 15 embedded short replies, panel, mouth, sticker, middle, mute, throttle, cone and turn. DIB ms/frame: "+
+                    (watch.Elapsed.TotalMilliseconds/100).ToString("F2"));
+            }
+        }
+
+        private static void VerifyNuonuo()
+        {
+            var s=new CatState {Coat=CatCoat.Nuonuo3D,SoundEnabled=true};
+            var mouse=new MouseSnapshot {CursorX=159,CursorY=220};
+            double now=0;
+            using(var a=new PawCompanion(21))
+            using(var m=new Cat(2))
+            using(var dib=new LayeredSurface(224,224))
+            {
+                var fx=a.UseSilentAudio();
+                Check(m.CheckNuoArt(dib),"Nuonuo front art, boots or dark rear seams");
+                Action tick=delegate {a.Step(s,mouse,PawCompanion.StageArea,1,now+=1.0/60,1.0/60,true,true);};
+                tick();
+                a.Preview(CatAction.NuoTurn);
+                bool rear=false,cry=false,voice=false,lip=false;
+                for(int n=0;n<385;n++)
+                {
+                    tick();
+                    var pose=a.RenderPose;
+                    Check(m.CheckJoint(pose,Cat.Nuonuo,now),"Nuonuo neck in turn");
+                    rear|=Math.Cos(pose.yaw)<-.99;
+                    cry|=pose.tears>.9 && Math.Abs(pose.yaw)<.12;
+                    voice|=pose.words=="糯糯——";
+                    lip|=pose.mouth>.38;
+                    if(n%9==0){a.RenderDesktop(dib,s);Pixels(dib);}
+                }
+                Check(rear && cry && voice && lip && fx.Tested.SetEquals(new[]{"NuonuoLong"}),"Nuonuo turn or voice");
+                a.Preview(CatAction.NuoDance);
+                for(int i=0;i<25;i++)tick();
+                Check(Math.Abs(a.RenderPose.sway)>.1,"Nuonuo sway");
+                fx.Tested.Clear();
+                a.Preview(CatAction.Drag);
+                for(int i=0;i<37;i++)tick();
+                a.RenderDesktop(dib,s);Pixels(dib);
+                Check(a.TestedModel.HasRemote && fx.Tested.Count==0,"Nuonuo remote");
+                s.SoundEnabled=false;
+                a.Preview(CatAction.NuoCall);tick();
+                Check(fx.Tested.Count==0 && a.RenderPose.words=="糯糯","Nuonuo muted");
+                a.Reset();
+                s.Coat=CatCoat.Phoebe3D;tick();
+                Check(a.RenderPose.words==null && a.RenderPose.tears==0,"No Nuonuo carryover");
+            }
+            using(var host=new Panel{Size=new Size(1400,1112)})
+            using(var player=new PawCompanion(24))
+            using(var form=new SettingsPopupForm(s,player,()=>true,()=>false,c=>s.Coat=c,
+                delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},player.Preview,delegate{}))
+            {
+                s.Coat=CatCoat.Nuonuo3D;s.SoundEnabled=true;
+                form.TopLevel=false;form.TopMost=false;host.Controls.Add(form);host.CreateControl();
+                form.Visible=true;form.RefreshUi();
+                var fx=player.UseSilentAudio();
+                Action tick=delegate{player.Step(s,mouse,PawCompanion.StageArea,1,now+=1/60.0,1/60.0,true,true);};
+                tick();
+                foreach(Button tile in form.Controls)
+                    if(tile.Visible && tile.Text=="10 段原声")tile.PerformClick();
+                int count=0;
+                foreach(Button tile in form.Controls)
+                {
+                    if(!tile.Visible||!tile.AccessibleName.StartsWith("糯糯原声 "))continue;
+                    foreach(Control other in form.Controls)
+                        if(other.Visible && tile!=other)Check(!other.Bounds.IntersectsWith(tile.Bounds),"Take overlap");
+                    tile.PerformClick();tick();
+                    var clip=PawCompanion.NuoClip(count++);
+                    Check(fx.Tested.Contains(clip.sound) && player.RenderPose.words==clip.title,"Take mismatch "+tile.Text);
+                }
+                Check(count==10 && fx.Tested.Count==10,"All Nuonuo previews");
+                for(int i=0;i<10;i++)
+                {
+                    fx.Tested.Clear();player.Preview(CatAction.NuoCall);tick();
+                    Check(fx.Tested.SetEquals(new[]{PawCompanion.NuoClip(i).sound}),"Cycle "+i);
+                }
+                foreach(var demo in new[]{CatAction.NuoDance,CatAction.MiddleClick,CatAction.Scratch,CatAction.Pet})
+                {
+                    player.Reset();fx.Tested.Clear();player.Preview(demo);
+                    for(int n=0;n<74;n++)tick();
+                    string expected=demo==CatAction.NuoDance?"Bright":demo==CatAction.MiddleClick?"Excited":
+                        demo==CatAction.Scratch?"Ask":"Gentle";
+                    Check(fx.Tested.SetEquals(new[]{"Nuonuo"+expected}),"Nuonuo gesture "+demo);
+                }
+                player.Reset();s.Coat=CatCoat.Phoebe3D;form.RefreshUi();tick();
+                foreach(Button tile in form.Controls)
+                    Check(!tile.Visible || !tile.AccessibleName.StartsWith("糯糯原声 "),"Nuonuo UI leak");
+            }
+            Console.WriteLine("PASS - 10 Nuonuo voices, manual selection, cycle, gestures, mute, switch, tears, remote");
+        }
+
         private static void VerifyPanel()
         {
             var s = new CatState();
@@ -656,7 +893,7 @@ namespace CatCursorWin
                     }
                     Check(form.ClientSize == expected, "Panel size " + form.ClientSize +
                         " at " + scale + "x, expected " + expected);
-                    foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Phoebe3D, CatCoat.Doro, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })
+                    foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Phoebe3D, CatCoat.Nuonuo3D, CatCoat.Songbao3D, CatCoat.Doro, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })
                     {
                         s.Coat = coat;
                         form.RefreshUi();
@@ -687,6 +924,31 @@ namespace CatCursorWin.Paw
     internal sealed partial class Cat
     {
         internal bool VisibleProp { get { return yarnRadius>0; } }
+        internal bool HasRemote { get { return Array.IndexOf(parts,NuonuoMesh.Control)>=0; } }
+
+        internal bool CheckNuoArt(LayeredSurface dib)
+        {
+            var rest=Posture.Stand();
+            rest.biped=DoroPose.Rest();
+            using(var g=Graphics.FromImage(dib.Bitmap))
+            {
+                DrawDirect(dib.Pixels,dib.Width,g,112,157,1,Nuonuo,rest,0);
+                int eyes=0,shoes=0;
+                for(int i=0;i<parts.Length;i++)
+                {
+                    int c=pixels[i], r=c>>16&255, green=c>>8&255, blue=c&255;
+                    if(parts[i]==NuonuoMesh.Shoe && r<100 && green<85)shoes++;
+                    if(parts[i]==NuonuoMesh.Skin && r>150 && r>green+45 && blue>green+17)eyes++;
+                }
+                if(shoes<20 || eyes<12)return false;
+                rest.yaw=Math.PI;
+                DrawDirect(dib.Pixels,dib.Width,g,112,157,1,Nuonuo,rest,0);
+                for(int i=0;i<parts.Length;i++)
+                    if(parts[i]>=NuonuoMesh.Crown && parts[i]<=NuonuoMesh.CurlB &&
+                        ((pixels[i]>>8)&255)<85)return false;
+                return true;
+            }
+        }
         internal bool VisibleLeaf { get { return Array.IndexOf(parts,(byte)FruitLeaf)>=0; } }
         internal bool VisibleOrange { get { return CountToyPixels(Doro)>20; } }
         internal bool VisibleYarn { get { return CountToyPixels(0)>20; } }
@@ -735,13 +997,19 @@ namespace CatCursorWin.Paw
         {
             p=pose; coat=type; beat=time;
             SolveDoro();
-            var skin=coat==Doro ? DoroMesh.Parts[0] : PhoebeMesh.Parts[0];
+            var skin=coat==Nuonuo?NuonuoMesh.Parts[0]:coat==Doro ? DoroMesh.Parts[0] : PhoebeMesh.Parts[0];
             V local=face.Inverse(neckJoint-head);
             if(!ContainsJoint(skin,local) || Math.Abs(local.x)>.01)return false;
             V root=torso.Inverse(neckJoint-chest);
             if(coat==Doro)
             {
                 if((root-V.Y*2).Length>9.3)return false;
+            }
+            else if(coat==Nuonuo)
+            {
+                double t=(neckJoint-chest).Dot(hips-chest)/(hips-chest).Squared;
+                root.y=35.2-17.8*t;
+                if(!ContainsJoint(Array.Find(NuonuoMesh.Parts,part=>part.part==NuonuoMesh.Shirt),root))return false;
             }
             else
             {

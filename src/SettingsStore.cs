@@ -20,11 +20,19 @@ namespace CatCursorWin
         {
             try
             {
-                string path = GetSettingsPath();
-                if (!File.Exists(path)) return;
-                Parse(state, File.ReadAllLines(path));
+                LoadProfile(state, GetSettingsPath());
             }
             catch { }
+        }
+
+        // Upgrade from either build. The main profile wins when both exist.
+        // Never write back into the standalone Songbao preview's file.
+        internal static void LoadProfile(CatState state, string path)
+        {
+            if (!File.Exists(path))
+                path = Path.Combine(Path.GetDirectoryName(path), "settings-songbao.ini");
+            if (File.Exists(path)) Parse(state, File.ReadAllLines(path));
+            else state.Coat = CatCoat.Songbao3D;
         }
 
         internal static void Parse(CatState state, string[] lines)

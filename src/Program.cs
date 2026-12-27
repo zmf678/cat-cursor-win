@@ -39,6 +39,33 @@ namespace CatCursorWin
                 return;
             }
 
+            if (args != null && args.Length == 2 && String.Equals(args[0], "--render-nuonuo", StringComparison.OrdinalIgnoreCase))
+            {
+                RenderNuonuo(args[1]);
+                return;
+            }
+
+            if(args!=null && args.Length==2 && args[0]=="--render-songbao-pose")
+            {
+                using(var model=new Paw.Cat(14))
+                using(var image=new Bitmap(1300,1400))
+                using(var g=Graphics.FromImage(image))
+                {
+                    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+                    var pose=Paw.Posture.Stand();pose.yaw=-.75;
+                    g.TranslateTransform(650,1320);g.ScaleTransform(16.65f,16.65f);
+                    model.Draw(g,Paw.Cat.Songbao,pose,0);
+                    image.Save(args[1],ImageFormat.Png);
+                }
+                return;
+            }
+            if(args!=null && args.Length==2 && args[0]=="--render-songbao")
+            {
+                SongbaoViews(args[1]);
+                return;
+            }
+
             if (NativeMethods.IsLowIntegrity())
             {
                 MessageBox.Show("Windows 正在以低完整性运行此程序，可能无法接收鼠标点击或显示托盘图标。\n\n" +
@@ -144,6 +171,56 @@ namespace CatCursorWin
                     g.ScaleTransform(zoom,zoom);
                     model.Draw(g,Paw.Cat.Phoebe,pose,0);
                     g.Restore(save);
+                }
+                sheet.Save(path,ImageFormat.Png);
+            }
+        }
+
+        private static void SongbaoViews(string path)
+        {
+            using(var model=new Paw.Cat(9))
+            using(var sheet=new Bitmap(2048,552))
+            using(var g=Graphics.FromImage(sheet))
+            {
+                g.Clear(Color.FromArgb(255,250,239));
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+                double[] views={-.75,0,-Math.PI/2,Math.PI-.35};
+                for(int i=0;i<4;i++)
+                {
+                    var pose=Paw.Posture.Stand();
+                    pose.yaw=views[i];
+                    var state=g.Save();
+                    g.TranslateTransform(232+i*506-(i==2?42:0),501);
+                    g.ScaleTransform(5.8f,5.8f);
+                    model.Draw(g,Paw.Cat.Songbao,pose,.22);
+                    g.Restore(state);
+                }
+                sheet.Save(path,ImageFormat.Png);
+            }
+        }
+
+        private static void RenderNuonuo(string path)
+        {
+            using(var model=new Paw.Cat(7))
+            using(var sheet=new Bitmap(1440,584))
+            using(var g=Graphics.FromImage(sheet))
+            {
+                g.Clear(Color.FromArgb(253,249,246));
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+                g.InterpolationMode=InterpolationMode.HighQualityBilinear;
+                for(int i=0;i<3;i++)
+                {
+                    var pose=Paw.Posture.Stand();
+                    pose.biped=Paw.DoroPose.Rest();
+                    pose.yaw=i==0?0:i==1?-Math.PI*.5:Math.PI;
+                    var state=g.Save();
+                    g.TranslateTransform(240+i*480,542);
+                    g.ScaleTransform(6.25f,6.25f);
+                    model.Draw(g,Paw.Cat.Nuonuo,pose,0);
+                    g.Restore(state);
                 }
                 sheet.Save(path,ImageFormat.Png);
             }

@@ -1,8 +1,53 @@
 # Cat Cursor Win
 
-A portable Windows cursor companion with four classic characters, seven 3D cat coats, Doro 3D and Phoebe.
+A portable Windows cursor companion with four classic characters, seven 3D cat coats, Doro 3D, Phoebe, Nuonuo and Songbao.
 
-Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙伴和 9 款 3D 伙伴。运行时离线，支持点击穿透。若已运行旧版，请先在旧版托盘菜单选择「退出」，再启动新版。
+Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙伴和 11 款 3D 伙伴。运行时离线，支持点击穿透。若已运行旧版，请先在旧版托盘菜单选择「退出」，再启动新版。
+
+## v2.9.2 · 松宝与糯糯
+
+单击系统托盘图标，在「3D 伙伴」第二排选择**松宝**或**糯糯**。首次使用默认选择松宝。已有配置时优先读取主版的 `settings.ini`。若只有松宝测试版的 `settings-songbao.ini`，会从中读取原有选择。以后更改设置均保存到主版配置，测试版文件保留。
+
+### 松宝 · 《新月同行》
+
+- 鼠标中键让松宝轻跳送出「超棒贴纸」。也可以点击动作面板里的同名按钮。
+- 按住左键拖动，松宝会推松果。滚轮向上往左侧翻，向下往右侧翻。每圈约 0.98 秒，落地后才会换方向，停止滚动后不会补做积压的翻滚。
+- 打开「动作和语音」，可以试听「拉钩钩」「超棒贴纸」「好嘛」「不痛不痛」「等等我」。这些名称表示剧情情境，每组有三段短应答，点按即可轮换。
+- 日常互动会限制自动出声的频率。关闭「角色语音」后仍然可以看动作和贴纸。
+
+![松宝与超棒贴纸](docs/songbao-panel.png)
+
+[松宝侧翻动图](docs/songbao-roll.gif) · [松宝模型多角度预览](docs/songbao-model.png) · [松宝档案](https://ldfellowmoon.huijiwiki.com/wiki/NPC档案·松宝) · [音源核对表](assets/Songbao/credits.tsv)
+
+纸箱、尖帽、领结与绒布参考立绘制作，背面和被遮挡的部分按造型补齐。松宝的 15 段中文短应答来自《新月同行》Wiki 的松宝 NPC 档案，事件编号 302560101 至 302560105。立绘、贴纸、角色和原声的权利归各自权利人所有，源码 MIT 许可不涵盖这些素材。
+
+<details>
+<summary>松宝建模、预览及离线检查</summary>
+
+日常运行无需 Python 或 Blender。修改建模脚本后，先运行 `python tools/songbao_model.py` 生成桌宠网格，再执行下方的本地编译与测试命令。以下命令可以单独导出模型和预览。
+
+```powershell
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-songbao', 'songbao-views.png' -WindowStyle Hidden -Wait
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-songbao-pose', 'songbao-pose.png' -WindowStyle Hidden -Wait
+blender -b --factory-startup --python-exit-code 7 -P .\tools\export_songbao.py -- .\model
+blender -b --factory-startup --python-exit-code 8 -P .\tools\verify_songbao.py -- .\model
+```
+
+Blender 导出使用同一套网格和原画 UV，包含 12 根骨骼，动画范围为 1–97 帧。松果是工程中默认隐藏的独立道具，贴纸由桌宠绘制。音频导入工具需要对应 Wiki 的本地原声库、NumPy、SciPy 和 soundfile。
+
+将环境变量 `CAT_SONGBAO_QA` 指向已建好的空目录后运行测试，可保存面板截图。设置 `CAT_SONGBAO_FILM` 可在指定目录输出 330 帧桌宠动作和试听时间表。用安装了 imageio-ffmpeg 的 Python 运行 `python tools/songbao_film.py <帧目录> Songbao.mp4` 可导出带原声的演示。
+
+</details>
+
+## v2.8.2 · 糯糯的原画风格和十段语音
+
+选择「3D 伙伴」中的 **糯糯**，点「10 段原声」可以逐个试听。「糯糯」和「说话」会轮换播放。中键触发兴奋或惊喜，摸头触发温柔的回应，挠耳试玩触发疑问声。打开「动作和语音」还能体验「左右摇摆」和「委屈回头」。拖动时糯糯会抱着遥控器。关闭「角色语音」后仍保留口型和气泡。
+
+糯糯恢复了 v2.8.0 的灰绿卷发、半垂眼、红白衣裙和深色鞋子。正面沿用《弗糯糯-赤鬼》GIF 的表情和衣纹，侧面调整了刘海与眼角的衔接，背面用淡青色阴影区分卷发。动作参考[《糯糯这个可爱》](https://www.bilibili.com/video/BV1XKV66qEJS/)和芋元u_u 的[《糯糯纯享版》](https://www.bilibili.com/video/BV1urab6SEfq/)。
+
+保留 v2.8.1 的十段语音。原声来自用户提供的视频，另外九段录音剪自《糯糯纯享版》。第三方角色、参考图像与录音的权利归各自权利人所有，项目源码的 MIT 许可不涵盖这些素材。
+
+可用 `powershell -File .\tools\export-nuonuo.ps1` 将程序中的站姿网格和贴图导出到 `release/nuonuo/Nuonuo.glb`。导出需要 Python 和 NumPy，桌宠本身不需要。GLB 含 33 个部件和 9 个关节分组。桌宠动作和实时表情由程序驱动。
 
 ## v2.7.2 · Doro 的原声与发髻
 
@@ -26,7 +71,7 @@ Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙
 
 ## v2.7.0 · 菲比啾比
 
-在「3D 伙伴」右下角选择 **菲比啾比**。点击「动作和语音」可以逐句点播，每句都有对应的动作。关闭「角色语音」后，字幕和口型仍会显示。
+在「3D 伙伴」中选择 **菲比啾比**。点击「动作和语音」可以逐句点播，每句都有对应的动作。关闭「角色语音」后，字幕和口型仍会显示。
 
 ![菲比啾比的动作和语音](docs/phoebe-panel.png)
 
@@ -61,7 +106,7 @@ Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙
 
 从黑猫、橘猫、爱心白、三花、银虎斑、狸花、暹罗中选择，或点「随机猫咪」。慢速抚摸会呼噜，拉远鼠标有机会触发助跑飞扑。左右键分别拍爪，中键双爪，拖动抱毛线球。可试玩洗脸、踩奶、挠耳和扑蝶。面板的小红点只在舞台内出现，Windows 指针保持原样。
 
-桌宠在面板打开时移到预览舞台，按 Esc 或点击面板之外回到桌面。「陪伴追随」支持自然追逐和抚摸。「紧贴光标」优先保持与指针的固定偏移。活动、预览和睡眠的目标帧率分别是 120、60 和 30 fps，实际帧率取决于硬件及显示缩放。
+桌宠在面板打开时移到预览舞台，按 Esc 或点击面板之外回到桌面。「陪伴追随」支持自然追逐和抚摸。「紧贴光标」优先保持与指针的固定偏移。松宝活动时的目标帧率为 60 fps，待机为 40 fps，睡眠为 24 fps。其他角色活动、预览和睡眠的目标帧率分别是 120、60 和 30 fps，实际帧率取决于硬件及显示缩放。
 
 ![Cat Cursor Win Pose Preview](docs/preview.png)
 
@@ -112,6 +157,8 @@ Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro', 'doro.
 Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro-3d', 'doro-3d.png' -Wait
 
 Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-phoebe-3d', 'phoebe-3d.png' -Wait
+
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-nuonuo', 'nuonuo.png' -WindowStyle Hidden -Wait
 
 # Build and package portable zip + SHA256.txt
 powershell -ExecutionPolicy Bypass -File .\package.ps1

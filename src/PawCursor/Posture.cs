@@ -72,6 +72,9 @@ internal struct Posture
 {
     internal DoroPose biped;
     internal string words;
+    internal double tears, sway, sticker, stickerSide;
+    internal bool songRolling;
+    internal double songSpin, songTuck, songFlex;
     public V offset, hips, chest, head;
     public double yaw, pitch, roll, pivot, scale, hipTilt, chestTilt;
     public V look; // turn, nod, tilt
@@ -120,6 +123,13 @@ internal struct Posture
         a.yaw=Ease.Mix(a.yaw,b.yaw,t);
         a.pitch=Ease.Mix(a.pitch,b.pitch,t);
         a.roll=Ease.Mix(a.roll,b.roll,t);
+        if(a.songRolling || b.songRolling)
+        {
+            a.songRolling=true;
+            a.songSpin+=Ease.Delta(b.songSpin-a.songSpin)*t;
+            a.songTuck=Ease.Mix(a.songTuck,b.songTuck,t);
+            a.songFlex=Ease.Mix(a.songFlex,b.songFlex,t);
+        }
         a.pivot=Ease.Mix(a.pivot,b.pivot,t);
         a.scale=Ease.Mix(a.scale,b.scale,t);
         a.hipTilt=Ease.Mix(a.hipTilt,b.hipTilt,t);

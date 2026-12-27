@@ -11,7 +11,7 @@ internal sealed partial class Cat
     int shadowBrushAlpha = -1;
     void Shadow(Graphics g)
     {
-        if(Biped)
+        if(Biped || coat==Songbao)
         {
             float s=(float)(1/(1+.021*Math.Max(0,p.offset.y)));
             using(var ground=new SolidBrush(Color.FromArgb((int)(5*s),53,36,61)))
@@ -319,7 +319,7 @@ internal sealed partial class Cat
 
     void Accents(Graphics g)
     {
-        if(!Biped) DrawYarnThread(g);
+        if(!Biped && coat!=Songbao) DrawYarnThread(g);
         if(p.slapL>.02&&p.slapR>.02)DrawSlap(g,(paws[0]+paws[1])*.5,Math.Max(p.slapL,p.slapR),true);
         else
         {
@@ -330,7 +330,8 @@ internal sealed partial class Cat
         if(p.snooze>.02)DrawSnooze(g,p.snooze);
         if(p.hearts>.02)DrawHearts(g,p.hearts);
         if(p.stars>.02)DrawStars(g,p.stars);
-        if(p.call>.02)DrawMeow(g,p.call);
+        if(coat==Songbao)DrawExcellent(g);
+        else if(p.call>.02)DrawMeow(g,p.call);
     }
 }
 }

@@ -96,23 +96,31 @@ namespace CatCursorWin
         bool StepSpeech(CatState settings,string previous,string demo)
         {
             _speakingPet=settings.IsBiped;
-            _doroSpeaking=settings.IsDoro3D;
+            _doroSpeaking=settings.IsDoro3D || settings.IsNuonuo;
             int line=_requestedLine;
             _requestedLine=-1;
+            if(settings.IsSongbao)return StepSongbao(line,previous,demo);
+            if(_songActive)ClearSongbao();
             if(!_speakingPet) { _line=null; return false; }
             if(_line!=null && _time-_lineStart>=_line.seconds+.23)_line=null;
             if(line<0)
             {
-                if(Animal.voice)line=0;
+                if(settings.IsNuonuo)
+                {
+                    line=ChooseNuoVoice(previous,demo);
+                    if(line<0)return false;
+                }
+                else if(Animal.voice)line=0;
                 else if(Animal.hit==3)line=1;
-                else if(Animal.state=="stretch" && previous!="stretch")line=2;
+                else if(!settings.IsNuonuo && Animal.state=="stretch" && previous!="stretch")line=2;
                 else if(settings.IsDoro3D && Animal.state=="spinFall" && previous!="spinFall")line=1;
                 else return false;
                 if(_line!=null && demo==null && !Animal.voice)return false;
                 if(_line!=null && demo==null && _time-_lineStart<_line.seconds)return false;
             }
             _lineStart=_time;
-            _line=settings.IsDoro3D ? NextDoroClip(line) : PhoebeVoice.Get(line);
+            if(settings.IsNuonuo && Animal.voice)_nuoNext=(line+1)%NuoFiles.Length;
+            _line=settings.IsNuonuo ? NuoClip(line) : settings.IsDoro3D ? NextDoroClip(line) : PhoebeVoice.Get(line);
             return true;
         }
     }

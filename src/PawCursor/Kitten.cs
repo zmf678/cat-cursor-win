@@ -9,7 +9,7 @@ internal struct FrameInput
 {
     public double time,dt,x,y,width,height,unit;
     public int press,scroll,volume,toy;
-    public bool grab,busy,reset,fastRest,toyReaction,stage,sticky;
+    public bool grab,busy,reset,fastRest,toyReaction,stage,sticky,songbao;
     public string demo;
 }
 
@@ -502,32 +502,37 @@ internal sealed partial class Kitten
                 pouncing=false;
             }
         }
-        if(f.scroll!=0 && !playing && !pouncing && !petting && !startling)
+        if(f.songbao)StepSongWheel(f,dt,!playing&&!pouncing&&!petting&&!startling);
+        else
         {
-            bool wasRolling=action=="roll";
-            if(!wasRolling)Change("roll",.117);
-            quietWheel=0;
-            scrollEnergy=Math.Min(1,scrollEnergy+Math.Abs((double)f.scroll)/360.0);
-            int nextSign=f.scroll>0?1:-1;
-            if(!wasRolling||nextSign!=wheelSign)
+            songWheel=false;
+            if(f.scroll!=0 && !playing && !pouncing && !petting && !startling)
             {
-                wheelSign=nextSign;
-                if(path.screenSpeed<35)path.Pivot(-wheelSign*1.135,260/Pursuit.Radius);
+                bool wasRolling=action=="roll";
+                if(!wasRolling)Change("roll",.117);
+                quietWheel=0;
+                scrollEnergy=Math.Min(1,scrollEnergy+Math.Abs((double)f.scroll)/360.0);
+                int nextSign=f.scroll>0?1:-1;
+                if(!wasRolling||nextSign!=wheelSign)
+                {
+                    wheelSign=nextSign;
+                    if(path.screenSpeed<35)path.Pivot(-wheelSign*1.135,260/Pursuit.Radius);
+                }
             }
-        }
-        if(action=="roll")
-        {
-            quietWheel+=dt;
-            scrollEnergy=Math.Max(0,scrollEnergy-dt*2.4);
-            double settleWait=f.fastRest?.16:.26;
-            double speed=quietWheel>settleWait?2.55:1.55+scrollEnergy*1.35;
-            rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(10,dt));
-            double next=rollPhase+rollSpeed*dt;
-            if(quietWheel>settleWait && Math.Floor(next+.1)>Math.Floor(rollPhase+.1))
+            if(action=="roll")
             {
-                Change("idle",.255);pause=.255;
+                quietWheel+=dt;
+                scrollEnergy=Math.Max(0,scrollEnergy-dt*2.4);
+                double settleWait=f.fastRest?.16:.26;
+                double speed=quietWheel>settleWait?2.55:1.55+scrollEnergy*1.35;
+                rollSpeed=Ease.Mix(rollSpeed,speed,Ease.Follow(10,dt));
+                double next=rollPhase+rollSpeed*dt;
+                if(quietWheel>settleWait && Math.Floor(next+.1)>Math.Floor(rollPhase+.1))
+                {
+                    Change("idle",.255);pause=.255;
+                }
+                rollPhase=next;
             }
-            rollPhase=next;
         }
         OverlayVoice(f.volume,dt);
         bool willHold=(f.grab||manual=="stretch")&&!playing&&!pouncing&&!petting&&!startling;
@@ -728,7 +733,12 @@ internal sealed partial class Kitten
             case "sleep": return Moves.Sleep(age);
             case "wake":
                 return Moves.Wake(Ease.Limit(fastWake?age/.88:age/2.8));
-            case "roll": return Moves.Roll(rollPhase);
+            case "roll":
+                if(!songWheel)return Moves.Roll(rollPhase);
+                var flip=SongbaoRoll.At(rollPhase,rollSide);
+                // Don't spin around a second axis as the cursor changes sides.
+                flip.yaw=Ease.Delta(rollFacing-path.yaw)*Ease.Ramp(rollPhase,SongbaoRoll.Period,.69);
+                return flip;
             case "purr360": return Moves.Purr(Ease.Limit(age/2.6));
             case "spinFall": return Moves.Stumble(Ease.Limit(age/3.6));
             case "wash": return Moves.Wash(Ease.Limit(age/2.45));

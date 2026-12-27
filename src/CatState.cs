@@ -8,7 +8,7 @@ namespace CatCursorWin
         Orange = 1,
         Doro = 2,
         Frog = 3,
-        PawBlack, PawOrange, PawWhite, PawCalico, PawSilver, PawTabby, PawSiamese, Doro3D, Phoebe3D
+        PawBlack, PawOrange, PawWhite, PawCalico, PawSilver, PawTabby, PawSiamese, Doro3D, Phoebe3D, Nuonuo3D, Songbao3D
     }
 
     internal enum FollowMode
@@ -38,7 +38,10 @@ namespace CatCursorWin
         Laugh,
         Pounce, Wash, Knead, Scratch, Butterfly, Pet, Turn,
         PhoebeWow, PhoebeChirp, PhoebeBa,
-        DoroHello, DoroCheer, DoroOrange
+        DoroHello, DoroCheer, DoroOrange,
+        NuoCall, NuoDance, NuoTurn,
+        NuoOriginal, NuoBright, NuoGentle, NuoSleepy, NuoExcited, NuoLong, NuoAsk, NuoSurprise, NuoCurious, NuoQuiet,
+        SongPromise, SongSticker, SongOkay, SongComfort, SongFollow
     }
 
     internal sealed class CatState
@@ -47,12 +50,15 @@ namespace CatCursorWin
         public bool IsDoro3D { get { return Coat == CatCoat.Doro3D; } }
         public bool IsPhoebe { get { return Coat == CatCoat.Phoebe3D; } }
         public bool IsDoro { get { return IsDoro3D || Coat == CatCoat.Doro; } }
-        public bool IsBiped { get { return IsDoro3D || IsPhoebe; } }
+        public bool IsSongbao { get { return Coat == CatCoat.Songbao3D; } }
+        public bool HasVoice { get { return IsBiped || IsSongbao; } }
+        public bool IsNuonuo { get { return Coat == CatCoat.Nuonuo3D; } }
+        public bool IsBiped { get { return IsDoro3D || IsPhoebe || IsNuonuo; } }
         public bool Is3D { get { return Coat >= CatCoat.PawBlack; } }
         public int FurIndex { get { return (int)Coat - (int)CatCoat.PawBlack; } }
         public CatCoat Random3D(Random rng)
         {
-            int next = rng.Next(Is3D && !IsBiped ? 6 : 7);
+            int next = rng.Next(Is3D && !HasVoice ? 6 : 7);
             if (Is3D && next >= FurIndex) next++;
             return CatCoat.PawBlack + next;
         }

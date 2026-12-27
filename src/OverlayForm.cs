@@ -161,7 +161,7 @@ namespace CatCursorWin
             _trayIcon.ShowBalloonTip(
                 2200,
                 "Cat Cursor Win v" + typeof(OverlayForm).Assembly.GetName().Version.ToString(3) + " 已启动",
-                "单击托盘图标，选择菲比啾比、Doro 3D、3D 猫咪或经典伙伴。",
+                "单击托盘图标选择伙伴。松宝会在按下中键时送出超棒贴纸。",
                 ToolTipIcon.None);
         }
 
@@ -232,6 +232,12 @@ namespace CatCursorWin
             if (_settingsPopup.Visible) return 1.0 / 60;
             if (!_catVisible) return .10;
             bool sleeping = _state.Is3D ? _paw.ActionName == "sleep" : _state.Action == CatAction.Sleep;
+            if(_state.IsSongbao)
+            {
+                if(sleeping)return 1.0/24;
+                if(_paw.ActionName=="idle" || _paw.ActionName=="sit")return 1.0/40;
+                return 1.0/60;
+            }
             return sleeping ? 1.0 / 30 : 1.0 / 120;
         }
 
@@ -516,7 +522,7 @@ namespace CatCursorWin
             SettingsStore.Save(_state);
             UpdateTrayIcon();
             RefreshMenuChecks();
-            if (_state.Is3D) _paw.Preview(_state.IsBiped ? CatAction.Idle : CatAction.Sit);
+            if (_state.Is3D) _paw.Preview(_state.HasVoice ? CatAction.Idle : CatAction.Sit);
             else _state.TriggerDemoAction(coat == CatCoat.Frog ? CatAction.RightClick : CatAction.Meow);
         }
 
@@ -609,21 +615,27 @@ namespace CatCursorWin
             bool paw = _state.Is3D;
             _pawMenu.Checked = paw;
             _extraActions.Available = paw;
-            _extraActions.DropDownItems[0].Text = _state.IsPhoebe ? "摸头" : "摸头呼噜";
+            _extraActions.DropDownItems[0].Text = _state.HasVoice ? "摸头" : "摸头呼噜";
             for (int i = 0; i < _pawItems.Length; i++) _pawItems[i].Checked = i == _state.FurIndex;
             if (paw)
             {
                 _miLeftDemo.Text = "左爪轻拍";
                 _miRightDemo.Text = "右爪轻拍";
                 _miMiddleDemo.Text = "双爪拍击";
-                _miDragDemo.Text = _state.IsPhoebe ? "推雪球" : _state.IsDoro3D ? "推橘子" : "抱毛线球";
-                _miSound.Text = _state.IsPhoebe ? "开启角色语音" : "开启互动音效";
-                if (_state.IsPhoebe)
+                _miDragDemo.Text = _state.IsNuonuo ? "抱遥控器" : _state.IsPhoebe ? "推雪球" : _state.IsDoro3D ? "推橘子" : "抱毛线球";
+                _miSound.Text = _state.HasVoice ? "开启角色语音" : "开启互动音效";
+                if (_state.IsSongbao)
                 {
-                    _miVoiceDemo.Text = "哇菲比啾比";
+                    _miMiddleDemo.Text = "中键 · 超棒贴纸";
+                    _miDragDemo.Text = "推松果";
+                    _miVoiceDemo.Text = "松宝 · 等等我";
+                }
+                if (_state.IsPhoebe || _state.IsNuonuo)
+                {
+                    _miVoiceDemo.Text = _state.IsNuonuo ? "糯糯" : "哇菲比啾比";
                     _miLeftDemo.Text = "左手轻拍";
                     _miRightDemo.Text = "右手轻拍";
-                    _miMiddleDemo.Text = "双手拍击 · 菲啾比";
+                    _miMiddleDemo.Text = _state.IsNuonuo ? "双手拍击 · 糯糯" : "双手拍击 · 菲啾比";
                 }
             }
             if (_state.IsDoro)

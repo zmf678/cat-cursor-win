@@ -30,9 +30,10 @@ internal sealed partial class Cat
 
     void Palette()
     {
+        if (coat==Songbao) { seam=border=RGB(0x382926); return; }
         if (Biped)
         {
-            seam = border = RGB(coat == Phoebe ? PhoebeMesh.Ink : 0x401f2f);
+            seam = border = RGB(coat == Nuonuo ? NuonuoMesh.Ink : coat == Phoebe ? PhoebeMesh.Ink : 0x401f2f);
             yarnCa = Math.Cos(beat*2.6);
             yarnSa = Math.Sin(beat*2.6);
             return;

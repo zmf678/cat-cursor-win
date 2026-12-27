@@ -7,10 +7,10 @@ namespace CatCursorWin.Paw
     // coordinates are translated only after retargeting, including rolls and flips.
     internal sealed partial class Cat
     {
-        internal const int Doro = 7, Phoebe = 8;
-        bool Biped { get { return coat == Doro || coat == Phoebe; } }
+        internal const int Doro = 7, Phoebe = 8, Nuonuo = 9;
+        bool Biped { get { return coat == Doro || coat == Phoebe || coat == Nuonuo; } }
         static readonly Axes Upright = new Axes(V.X,new V(0,-1,0),V.Z);
-        struct Projected { public float x,y,z; }
+        struct Projected { public float x,y,z,light; public V bind; }
         readonly Projected[] meshA=new Projected[DoroMesh.Ring];
         readonly Projected[] meshB=new Projected[DoroMesh.Ring];
         double bodyFold;
@@ -34,9 +34,10 @@ namespace CatCursorWin.Paw
             Axes level=body.Turn(0,.21*bow*(1-tuck),bend);
             face=level.Turn(Ease.Bound(heading,-.77,.77),Ease.Bound(nod,-.32,.34),
                 Ease.Bound(tilt,-.245,.245));
-            double height=coat==Phoebe?Math.Min(1.9,spine.Length*.125):8.5;
+            double height=coat==Nuonuo?Math.Min(3.35,spine.Length*.20):
+                coat==Phoebe?Math.Min(1.9,spine.Length*.125):8.5;
             neckJoint=chest+torso.up*height;
-            double lift=Ease.Mix(coat==Phoebe?20.4:15.6,8.4,tuck);
+            double lift=Ease.Mix(coat==Nuonuo?19.95:coat==Phoebe?20.4:15.6,8.4,tuck);
             double forward=Ease.Mix(0,coat==Phoebe?9.4:8.2,tuck);
             head=neckJoint+face.Project(0,lift,forward);
         }
@@ -51,7 +52,7 @@ namespace CatCursorWin.Paw
             double reach=pose.reach;
             double total=wash+scratch+bat+reach+pose.nap;
             if(total<.00001)return;
-            bool phoebe=coat==Phoebe;
+            bool phoebe=coat==Phoebe || coat==Nuonuo;
             V target=new V(), elbow=new V();
             if(pose.nap>0)
             {
@@ -95,6 +96,7 @@ namespace CatCursorWin.Paw
         {
             DoroPose v=p.biped.active?p.biped:DoroPose.Rest();
             if (coat == Phoebe) FitPhoebe(ref v);
+            if (coat == Nuonuo) FitNuonuo(ref v);
             bodyFold=v.crouch;
             double curl=Ease.Ramp(Math.Abs(p.pitch),.3,.9);
             double pivot=Ease.Mix(17,23,curl);
@@ -113,7 +115,7 @@ namespace CatCursorWin.Paw
                 bool arm=i<2;
                 V part=i==0?v.l:i==1?v.r:i==2?v.leftFoot:v.rightFoot;
                 V root=arm?chest:hips;
-                double breadth = coat == Phoebe ? (arm ? 8.2 : 5.1) : (arm ? 13.6 : 9.4);
+                double breadth = coat == Nuonuo ? (arm ? (i==0?7.85:10.38) : 7.35) : coat == Phoebe ? (arm ? 8.2 : 5.1) : (arm ? 13.6 : 9.4);
                 mounts[i]=root+(arm?torso:body).Project(breadth*side,arm?-.7:-2.9,0);
                 paws[i]=Upright.Transform(p.offset)+stance.Transform(part-V.Y*pivot)+V.Y*(-pivot);
                 if (arm)
@@ -126,7 +128,7 @@ namespace CatCursorWin.Paw
                 knees[i]=V.Mix(mounts[i],paws[i],.53)+body.Project(side*(arm?.68:.05),0,arm?-.68:.6);
                 if(arm) FitGestureArm(v,i,side);
             }
-            double floor=coat==Phoebe ? PhoebeFloor() : Math.Max(hips.y+12.3,head.y+22.5);
+            double floor=coat==Nuonuo ? Math.Max(hips.y+7.1,head.y+21.6) : coat==Phoebe ? PhoebeFloor() : Math.Max(hips.y+12.3,head.y+22.5);
             for(int i=0;i<4;i++)floor=Math.Max(floor,paws[i].y+3.6);
             double correction=Math.Max(0,floor+p.offset.y);
             V raise=V.Y*(-correction);
@@ -278,6 +280,25 @@ namespace CatCursorWin.Paw
                     float z=a.z+s*(b.z-a.z)+t*(c.z-a.z);
                     if(parts[at]!=0 && depth[at]>=z)continue;
                     depth[at]=z;parts[at]=id;
+                    if(coat==Songbao && a.bind.x>0)
+                    {
+                        int u=(int)(a.bind.x+s*(b.bind.x-a.bind.x)+t*(c.bind.x-a.bind.x));
+                        int v=(int)(a.bind.y+s*(b.bind.y-a.bind.y)+t*(c.bind.y-a.bind.y));
+                        if((uint)u<(uint)songStride && (uint)v<(uint)songStride)
+                        {
+                            songColor[at]=songTexels[v*songStride+u];
+                            parts[at]=(byte)(id+128);
+                        }
+                    }
+                    else if(coat==Nuonuo)
+                    {
+                        nuoLight[at]=a.light+s*(b.light-a.light)+t*(c.light-a.light);
+                        if(id!=NuonuoMesh.Control)
+                        {
+                            V uv=a.bind+(b.bind-a.bind)*s+(c.bind-a.bind)*t;
+                            nuoUV[at]=NuonuoArt.Texel(uv,id);
+                        }
+                    }
                 }
             }
         }

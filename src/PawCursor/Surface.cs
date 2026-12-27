@@ -273,7 +273,7 @@ internal sealed partial class Cat
 
     unsafe void ShadowDirect(int* pDstBase, int side, float drawX, float drawY, float unit)
     {
-        if(coat==Doro)
+        if(coat==Doro || coat==Songbao)
         {
             float shrinkD=(float)(1/(1+.021*Math.Max(0,p.offset.y)));
             StampSoftEllipse(pDstBase,side,drawX,drawY,22*unit*shrinkD,4*unit*shrinkD,(int)(35*shrinkD));
@@ -326,8 +326,8 @@ internal sealed partial class Cat
 
         if (xMin <= xMax && yMin <= yMax)
         {
-            if (!Biped) Soften();
-            Outline(border);
+            if (!Biped && coat!=Songbao) Soften();
+            if(coat!=Nuonuo) Outline(border);
             int pad = radius + softD + 2;
             dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
             dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
@@ -436,7 +436,7 @@ internal sealed partial class Cat
                 }
             }
         }
-        bool hasAccents = p.slapL > .02 || p.slapR > .02 || p.spinner > .02 || p.snooze > .02 ||
+        bool hasAccents = p.sticker>0 || p.slapL > .02 || p.slapR > .02 || p.spinner > .02 || p.snooze > .02 ||
             p.hearts > .02 || p.stars > .02 || p.call > .02 || yarnRadius >= 3;
         if (hasAccents)
         {
@@ -462,10 +462,10 @@ internal sealed partial class Cat
                     if (pr[x] == 0) { x++; continue; }
                     int lo = x;
                     while (x <= xMax && pr[x] != 0) x++;
-                    int stroke = Biped ? Math.Min(radius, (int)Math.Round(.82*samples)) : radius;
+                    int stroke = coat==Songbao ? Math.Max(1,(int)Math.Round(.365*samples)) : Biped ? Math.Min(radius, (int)Math.Round(.82*samples)) : radius;
                     for (int j = -stroke; j <= stroke; j++)
                     {
-                        int d = Biped ? (int)Math.Round(Math.Sqrt(stroke*stroke - j*j)) : rim[j < 0 ? -j : j];
+                        int d = Biped || coat==Songbao ? (int)Math.Round(Math.Sqrt(stroke*stroke - j*j)) : rim[j < 0 ? -j : j];
                         int* dst = pPix + row + j * w + lo - d;
                         int* end = pPix + row + j * w + x + d;
                         while (dst < end) *dst++ = color;
@@ -566,9 +566,15 @@ internal sealed partial class Cat
                     float dzx = zr - zl, dzy = zd - zu;
                     float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
                     double shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
+                    if(coat==Songbao)
+                    {
+                        *ip=SongbaoColor(rowOff+x,id,shade);
+                        continue;
+                    }
                     if (Biped)
                     {
-                        *ip = coat == Phoebe ? PhoebePigment(rowOff+x, qx, qy, zc, id, shade)
+                        *ip = coat == Nuonuo ? NuonuoPigment(rowOff+x, qx, qy, zc, id, shade)
+                            : coat == Phoebe ? PhoebePigment(rowOff+x, qx, qy, zc, id, shade)
                                               : DoroPigment(rowOff+x, qx, qy, zc, id, shade);
                         continue;
                     }
@@ -595,8 +601,8 @@ internal sealed partial class Cat
     unsafe void Paint(Graphics g)
     {
         if (xMin > xMax || yMin > yMax) return;
-        if (!Biped) Soften();
-        Outline(border);
+        if (!Biped && coat!=Songbao) Soften();
+        if(coat!=Nuonuo) Outline(border);
         int pad = radius + softD + 2;
         dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
         dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;

@@ -1,18 +1,54 @@
 # Cat Cursor Win
 
-A portable Windows cursor companion with four classic characters, seven 3D cat coats and Doro 3D.
+A portable Windows cursor companion with four classic characters, seven 3D cat coats, Doro 3D and Phoebe.
 
-Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙伴和 8 款 3D 伙伴。运行时离线，支持点击穿透。若已运行旧版，请先在旧版托盘菜单选择「退出」，再启动新版。
+Windows 单文件桌宠。单击托盘图标打开设置，切换 4 款经典伙伴和 9 款 3D 伙伴。运行时离线，支持点击穿透。若已运行旧版，请先在旧版托盘菜单选择「退出」，再启动新版。
 
-![Doro 3D 与互动舞台](docs/settings_preview.png)
+## v2.7.2 · Doro 的原声与发髻
+
+**经典 Doro** 的三枚语音按钮位于「动作试玩」下方。**Doro 3D** 在「动作和语音」中点播。两版都可以关闭「角色语音」，保留气泡和口型。
+
+| 点播 | 经典 Doro | Doro 3D |
+| --- | --- | --- |
+| Doro! | 说话、快速连点五次或按音量键 | 说话、快速连点五次或按音量键 |
+| Doro～! | 中键星星跳或猛晃 | 中键双手拍击或翻倒 |
+| Orange! | 点播时抱橘子，自动坐下不出声 | 按住左键拖动推橘子 |
+
+短叫和橘子各有两种语气，重复触发时交替播放。五段非音乐语音取自凑企鹅大作战的 [《Doro纯享版》](https://www.bilibili.com/video/BV1w3QEBJE1J/)，原视频中约为 1.70–2.25 秒、32.63–33.08 秒、40.94–42.46 秒、44.08–44.93 秒和 28.83–29.80 秒。角色与录音权利归各自权利人，源码 MIT 许可不包含这些素材。
+
+3D 版的粉色发髻固定在头部，花纹在模型表面的位置不随视角变化。可以点「转一圈」查看。
+
+## v2.7.1 · Doro 和菲比的动作
+
+两位直立伙伴共用颈部关节。挠耳时坐稳，肩膀随头轻倾，手腕在耳边轻挠。洗脸时手贴近脸颊，扑蝶和说话时上身随头抬起。趴下时手放在脸侧，菲比的长发沿背部垂落。
+
+在「动作试玩」中点「挠耳」「洗脸」「扑蝶」查看效果。打开「显示骨骼」可查看头、颈、肩和手臂的联动。原有的推橘子、推雪球与三句语音设置保持不变。
+
+## v2.7.0 · 菲比啾比
+
+在「3D 伙伴」右下角选择 **菲比啾比**。点击「动作和语音」可以逐句点播，每句都有对应的动作。关闭「角色语音」后，字幕和口型仍会显示。
+
+![菲比啾比的动作和语音](docs/phoebe-panel.png)
+
+| 操作 | 原声 | 视频截取区间（秒） |
+| --- | --- | --- |
+| 点「说话」、按音量键或快速左键连点五次 | 哇菲比啾比 | 2.975–4.063 |
+| 中键双手拍击 | 菲啾比 | 6.709–7.896 |
+| 按住左键拖动推雪球 | 菲八 | 5.928–6.426 |
+
+轻抚头发会出现爱心，摸头动作没有语音。
+
+![菲比啾比程序渲染三视图](docs/phoebe-model.png)
+
+菲比与 Doro 3D 共用直立骨架和动作计时。帽檐、帽冠、金发、衣袖和围巾由 `src/PhoebeMesh.cs` 与 `src/Phoebe3D.cs` 生成，`src/PhoebePaint.cs` 绘制表情和衣饰。三句语音从提供的视频中剪出，经过轻度降噪、淡入淡出和音量平衡，保存在 `assets/Phoebe/`。程序按声音强弱驱动嘴形，无需联网或额外下载。角色和原声不属于源码 MIT 许可的授权范围。
 
 ## v2.6.1 · 直立版 Doro 3D
 
-选择「3D 伙伴」右下角的 **Doro 3D**。点击「转一圈」看侧面和背面。在「动作试玩」中直接试玩左手拍击、右手拍击、双手拍击、滚轮翻滚、拖动推橘子、加载、转圈、翻倒、睡觉、喵声、飞扑、洗脸、踩奶、挠耳和扑蝶。「更多动作」可试站立、慢走、奔跑、端坐、趴下、伸懒腰和摸头。
+选择「3D 伙伴」中的 **Doro 3D**。点击「转一圈」看侧面和背面。在「动作试玩」中直接试玩左手拍击、右手拍击、双手拍击、滚轮翻滚、拖动推橘子、加载、转圈、翻倒、睡觉、喵声、飞扑、洗脸、踩奶、挠耳和扑蝶。「更多动作」可试站立、慢走、奔跑、端坐、趴下、伸懒腰和摸头。
 
 ![Doro 3D 程序渲染三视图](docs/doro-model.png)
 
-3D 角色使用同一套追踪、步态相位、动作计时、拍击触地帧与音效。Doro 3D 用双手推橘子，七种 3D 猫咪仍然玩毛线球。Doro 按提供的三视图改为双脚站立，双手负责拍击、搓脸和推橘子。黑猫和 Doro 的肢体长度、支撑点和手脚轨迹各自适配。日常使用中两次随机行为可能不同。
+3D 角色使用同一套追踪、步态相位、动作计时与拍击触地帧。Doro 3D 用双手推橘子，七种 3D 猫咪仍然玩毛线球。Doro 按提供的三视图改为双脚站立，双手负责拍击、搓脸和推橘子。黑猫和 Doro 的肢体长度、支撑点和手脚轨迹各自适配。日常使用中两次随机行为可能不同。
 
 - `src/DoroMesh.cs` 根据 `assets/DoroViews.png` 的正面、侧面、背面轮廓建立立体截面和发饰，并读取图中材质。
 - `src/DoroRig.cs` 将共用动作的相位、力度和接触时间转换为直立姿势。
@@ -75,11 +111,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
 Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro', 'doro.png' -Wait
 Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-doro-3d', 'doro-3d.png' -Wait
 
+Start-Process -FilePath .\CatCursorWin.exe -ArgumentList '--render-phoebe-3d', 'phoebe-3d.png' -Wait
+
 # Build and package portable zip + SHA256.txt
 powershell -ExecutionPolicy Bypass -File .\package.ps1
 ```
 
-## 导出静态模型
+## 导出 Doro 静态模型
 
 如需在 Blender 中查看或编辑模型，可安装 Python、NumPy 和 SciPy 后运行 `powershell -File .\tools\export-model.ps1`。文件输出到 `release/model/Doro-v2.6.1.glb`。这一步是可选的。桌宠程序本身不依赖 Python 或 Blender。
 

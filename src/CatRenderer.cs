@@ -1145,7 +1145,7 @@ namespace CatCursorWin
             }
         }
 
-        private void DrawMinimalMeowBubble(Graphics g, float alpha, float time, float offsetY)
+        private void DrawMinimalMeowBubble(Graphics g, float alpha, float time, float offsetY, string text = "MEOW!")
         {
             int a = (int)Math.Max(0, Math.Min(255, alpha * 255f));
             float bob = (float)Math.Sin(time * 8f) * 1.2f;
@@ -1170,7 +1170,7 @@ namespace CatCursorWin
                 g.DrawLine(border, bx - 2.6f, rect.Bottom - 0.2f, bx, rect.Bottom + 4.2f);
                 g.DrawLine(border, bx + 2.6f, rect.Bottom - 0.2f, bx, rect.Bottom + 4.2f);
 
-                g.DrawString("MEOW!", _meowFont, ink, rect, _centerNoClip);
+                g.DrawString(text, _meowFont, ink, rect, _centerNoClip);
             }
         }
 

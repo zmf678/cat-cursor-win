@@ -11,7 +11,7 @@ internal sealed partial class Cat
     int shadowBrushAlpha = -1;
     void Shadow(Graphics g)
     {
-        if(coat==Doro)
+        if(Biped)
         {
             float s=(float)(1/(1+.021*Math.Max(0,p.offset.y)));
             using(var ground=new SolidBrush(Color.FromArgb((int)(5*s),53,36,61)))
@@ -79,7 +79,7 @@ internal sealed partial class Cat
         // Place the comic impact dashes along the ground arc in front of the
         // landing paw, keeping the exact cursor hotspot unobstructed.
         float gx=(float)(foot.x+body.nose.x*4.5);
-        float gy=coat==Doro?0:(float)(Axes.Below*(foot.Dot(Axes.Camera.nose)+4.5));
+        float gy=Biped?0:(float)(Axes.Below*(foot.Dot(Axes.Camera.nose)+4.5));
         double spread=1-power;
         double baseAngle=Math.Atan2(body.nose.y*.45+.2,body.nose.x);
         int alpha=(int)Math.Round(235*Ease.Limit(power*1.25));
@@ -119,7 +119,7 @@ internal sealed partial class Cat
     {
         if(alpha<=.02)return;
         double pop=.86+.14*Ease.Smooth(Math.Min(1,alpha*1.6));
-        float bx=(float)Ease.Bound(head.x+16,-60,60);
+        float bx=(float)Ease.Bound(head.x+(p.words==null?16:0),-60,60);
         float by=(float)Ease.Bound(head.y-52,-128,-46)+(float)(Math.Sin(p.phase*Math.PI*2)*1.5);
         int a=(int)Math.Round(250*Ease.Limit(alpha));
         int strokeA=(int)Math.Round(240*Ease.Limit(alpha));
@@ -148,11 +148,11 @@ internal sealed partial class Cat
                 g.FillPath(fill,path);
                 g.DrawPath(edge,path);
             }
-            using(var font=new Font("Arial",11.5f,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var font=new Font(p.words==null?"Arial":"Microsoft YaHei UI",p.words==null?11.5f:10.6f,FontStyle.Bold,GraphicsUnit.Pixel))
             using(var textBrush=new SolidBrush(Color.FromArgb(strokeA,28,22,28)))
             using(var fmt=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
             {
-                g.DrawString("MEOW!",font,textBrush,new RectangleF(-32,-12.5f,64,27),fmt);
+                g.DrawString(p.words??"MEOW!",font,textBrush,new RectangleF(-32,-12.5f,64,27),fmt);
             }
         }
         g.Restore(state);
@@ -161,8 +161,8 @@ internal sealed partial class Cat
     void DrawSnooze(Graphics g,double alpha)
     {
         if(alpha<=.02)return;
-        float ox=(float)(head.x+(coat==Doro?26:16));
-        float oy=(float)(head.y-(coat==Doro?26:18));
+        float ox=(float)(head.x+(Biped?26:16));
+        float oy=(float)(head.y-(Biped?26:18));
         for(int k=0;k<3;k++)
         {
             double u=Ease.Fraction(beat*.32+k/3.0);
@@ -319,7 +319,7 @@ internal sealed partial class Cat
 
     void Accents(Graphics g)
     {
-        if(coat!=Doro) DrawYarnThread(g);
+        if(!Biped) DrawYarnThread(g);
         if(p.slapL>.02&&p.slapR>.02)DrawSlap(g,(paws[0]+paws[1])*.5,Math.Max(p.slapL,p.slapR),true);
         else
         {

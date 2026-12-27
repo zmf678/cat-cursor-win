@@ -73,8 +73,8 @@ namespace CatCursorWin
                     {
                         var pose = Paw.Moves.Sit(1.25, false);
                         pose.open = 1;
-                        g.TranslateTransform(16, coat == CatCoat.Doro3D ? 46 : 48);
-                        float factor = coat == CatCoat.Doro3D ? .5f : .57f;
+                        g.TranslateTransform(16, coat == CatCoat.Phoebe3D ? 41 : coat == CatCoat.Doro3D ? 46 : 48);
+                        float factor = coat == CatCoat.Phoebe3D ? .46f : coat == CatCoat.Doro3D ? .5f : .57f;
                         g.ScaleTransform(factor, factor);
                         model.Draw(g, (int)coat - (int)CatCoat.PawBlack, pose, 1.6);
                         bmp.Save(icon, ImageFormat.Png);

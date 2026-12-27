@@ -33,6 +33,12 @@ namespace CatCursorWin
                 return;
             }
 
+            if (args != null && args.Length == 2 && String.Equals(args[0], "--render-phoebe-3d", StringComparison.OrdinalIgnoreCase))
+            {
+                RenderPhoebeModel(args[1]);
+                return;
+            }
+
             if (NativeMethods.IsLowIntegrity())
             {
                 MessageBox.Show("Windows 正在以低完整性运行此程序，可能无法接收鼠标点击或显示托盘图标。\n\n" +
@@ -112,6 +118,34 @@ namespace CatCursorWin
                     g.DrawString(captions[i],font,Brushes.Black,anchors[i]-width*.5f,557);
                 }
                 image.Save(path,ImageFormat.Png);
+            }
+        }
+
+        // Match the order of the supplied sheet: side, front, back.
+        private static void RenderPhoebeModel(string path)
+        {
+            using (var model = new Paw.Cat(8))
+            using (var sheet = new Bitmap(1332, 560))
+            using (var g = Graphics.FromImage(sheet))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                double[] angles = { -Math.PI*.5, 0, Math.PI };
+                for(int i=0;i<angles.Length;i++)
+                {
+                    var pose=Paw.Posture.Stand();
+                    pose.biped=Paw.DoroPose.Rest();
+                    pose.yaw=angles[i];
+                    var save=g.Save();
+                    g.TranslateTransform(222+444*i,540);
+                    float zoom=1/(float)Paw.PhoebeMesh.Unit;
+                    g.ScaleTransform(zoom,zoom);
+                    model.Draw(g,Paw.Cat.Phoebe,pose,0);
+                    g.Restore(save);
+                }
+                sheet.Save(path,ImageFormat.Png);
             }
         }
 

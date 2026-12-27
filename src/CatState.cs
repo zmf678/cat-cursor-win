@@ -8,7 +8,7 @@ namespace CatCursorWin
         Orange = 1,
         Doro = 2,
         Frog = 3,
-        PawBlack, PawOrange, PawWhite, PawCalico, PawSilver, PawTabby, PawSiamese, Doro3D
+        PawBlack, PawOrange, PawWhite, PawCalico, PawSilver, PawTabby, PawSiamese, Doro3D, Phoebe3D
     }
 
     internal enum FollowMode
@@ -36,18 +36,23 @@ namespace CatCursorWin
         ShakeHard,
         Meow,
         Laugh,
-        Pounce, Wash, Knead, Scratch, Butterfly, Pet, Turn
+        Pounce, Wash, Knead, Scratch, Butterfly, Pet, Turn,
+        PhoebeWow, PhoebeChirp, PhoebeBa,
+        DoroHello, DoroCheer, DoroOrange
     }
 
     internal sealed class CatState
     {
         public CatCoat Coat = CatCoat.Black;
         public bool IsDoro3D { get { return Coat == CatCoat.Doro3D; } }
+        public bool IsPhoebe { get { return Coat == CatCoat.Phoebe3D; } }
+        public bool IsDoro { get { return IsDoro3D || Coat == CatCoat.Doro; } }
+        public bool IsBiped { get { return IsDoro3D || IsPhoebe; } }
         public bool Is3D { get { return Coat >= CatCoat.PawBlack; } }
         public int FurIndex { get { return (int)Coat - (int)CatCoat.PawBlack; } }
         public CatCoat Random3D(Random rng)
         {
-            int next = rng.Next(Is3D && !IsDoro3D ? 6 : 7);
+            int next = rng.Next(Is3D && !IsBiped ? 6 : 7);
             if (Is3D && next >= FurIndex) next++;
             return CatCoat.PawBlack + next;
         }
@@ -130,6 +135,10 @@ namespace CatCursorWin
         private float _hairVelocity;
         private float _previousSpeed;
         public float MeowBubbleTimer;
+        internal int DoroCue = -1;
+        internal bool DoroPreview;
+        internal string DoroWords;
+        internal float DoroMouth;
         public const float LaughDuration = 14.77f;
         public int LaughNumber;
         private bool _manualLaugh;
@@ -166,6 +175,10 @@ namespace CatCursorWin
             X = x + 32f;
             Y = y + 26f;
             _initialized = true;
+            DoroCue = -1;
+            DoroPreview = false;
+            DoroWords = null;
+            DoroMouth = 0;
         }
 
         public void ImpulseSquash(float targetX, float targetY, float velX, float velY)
@@ -193,6 +206,18 @@ namespace CatCursorWin
 
         public void TriggerDemoAction(CatAction action)
         {
+            if (Coat == CatCoat.Doro)
+            {
+                if (action == CatAction.DoroHello) action=CatAction.Meow;
+                if (action == CatAction.DoroCheer) action=CatAction.MiddleClick;
+                if (action == CatAction.DoroOrange) action=CatAction.Sit;
+                if (action == CatAction.Meow || action == CatAction.MiddleClick ||
+                    action == CatAction.ShakeHard || action == CatAction.Sit)
+                {
+                    DoroPreview=true;
+                    DoroCue=action==CatAction.Meow?0:action==CatAction.Sit?2:1;
+                }
+            }
             if (action == CatAction.Laugh)
             {
                 if (Coat == CatCoat.Frog) StartLaugh(true);
@@ -208,6 +233,9 @@ namespace CatCursorWin
             ActionBlend = 0f;
             switch (action)
             {
+                case CatAction.Sit:
+                    ActionLockTimer = Coat == CatCoat.Doro ? 1.6f : .8f;
+                    break;
                 case CatAction.Drag:
                     ActionLockTimer = 1.45f;
                     break;
@@ -245,6 +273,11 @@ namespace CatCursorWin
 
         private void RequestMeow(bool showBubble)
         {
+            if (Coat == CatCoat.Doro)
+            {
+                DoroCue=showBubble?0:1;
+                return;
+            }
             if (showBubble)
             {
                 MeowBubbleTimer = 1.25f;

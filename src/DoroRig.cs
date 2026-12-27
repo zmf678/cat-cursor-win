@@ -6,14 +6,16 @@ namespace CatCursorWin.Paw
     // No second animation clock. Strike timing and stride are sampled from Kitten.
     internal struct DoroPose
     {
-        public V pelvis, shoulders, head, l, r, leftFoot, rightFoot;
+        public V pelvis, shoulders, l, r, leftFoot, rightFoot;
         public double crouch, roll, lean, bob, carry, nod;
+        public double tuck, nap, washL, washR, reach, scratch, brush;
+        public double batL, batR;
         public bool active;
 
         public static DoroPose Rest()
         {
             return new DoroPose {
-                active=true, pelvis=new V(0,17.4,0), shoulders=new V(0,35.2,0),head=new V(0,59.3,0),
+                active=true, pelvis=new V(0,17.4,0), shoulders=new V(0,35.2,0),
                 l=new V(20.8,27.4,1),r=new V(-20.8,27.4,1),
                 leftFoot=new V(11.8,3.8,0),rightFoot=new V(-11.8,3.8,0)
             };
@@ -24,7 +26,7 @@ namespace CatCursorWin.Paw
             if (!a.active || t>=1) return b;
             a.pelvis=V.Mix(a.pelvis,b.pelvis,t);
             a.shoulders=V.Mix(a.shoulders,b.shoulders,t);
-            a.head=V.Mix(a.head,b.head,t);
+            a.tuck=Ease.Mix(a.tuck,b.tuck,t); a.nap=Ease.Mix(a.nap,b.nap,t);
             a.l=V.Mix(a.l,b.l,t); a.r=V.Mix(a.r,b.r,t);
             a.leftFoot=V.Mix(a.leftFoot,b.leftFoot,t);
             a.rightFoot=V.Mix(a.rightFoot,b.rightFoot,t);
@@ -34,6 +36,10 @@ namespace CatCursorWin.Paw
             a.bob=Ease.Mix(a.bob,b.bob,t);
             a.carry=Ease.Mix(a.carry,b.carry,t);
             a.nod=Ease.Mix(a.nod,b.nod,t);
+            a.washL=Ease.Mix(a.washL,b.washL,t); a.washR=Ease.Mix(a.washR,b.washR,t);
+            a.reach=Ease.Mix(a.reach,b.reach,t); a.scratch=Ease.Mix(a.scratch,b.scratch,t);
+            a.brush=Ease.Mix(a.brush,b.brush,t);
+            a.batL=Ease.Mix(a.batL,b.batL,t); a.batR=Ease.Mix(a.batR,b.batR,t);
             return a;
         }
     }
@@ -77,7 +83,6 @@ namespace CatCursorWin.Paw
             {
                 q.pelvis=V.Mix(q.pelvis,new V(0,12,-3),sit);
                 q.shoulders=V.Mix(q.shoulders,new V(0,27.5,1),sit);
-                q.head=V.Mix(q.head,new V(0,51.8,3),sit);
                 q.leftFoot=V.Mix(q.leftFoot,new V(12.1,5.2,13),sit);
                 q.rightFoot=V.Mix(q.rightFoot,new V(-12.1,5.2,13),sit);
                 q.l=V.Mix(q.l,new V(12.5,14.6,14),sit);
@@ -87,7 +92,7 @@ namespace CatCursorWin.Paw
             {
                 q.pelvis=V.Mix(q.pelvis,new V(0,12,-15),nap);
                 q.shoulders=V.Mix(q.shoulders,new V(0,14,0),nap);
-                q.head=V.Mix(q.head,new V(0,23,13),nap);
+                q.tuck=q.nap=nap;
                 q.leftFoot=V.Mix(q.leftFoot,new V(10,5,-18),nap);
                 q.rightFoot=V.Mix(q.rightFoot,new V(-10,5,-18),nap);
                 q.l=V.Mix(q.l,new V(14,4,23),nap);
@@ -97,7 +102,7 @@ namespace CatCursorWin.Paw
             }
             if(action=="roll")
             {
-                q.pelvis=new V(0,14,-7);q.shoulders=new V(0,20,-4);q.head=new V(0,29,7);
+                q.pelvis=new V(0,14,-7);q.shoulders=new V(0,21,0);q.tuck=1;
                 q.l=new V(15,11,12);q.r=new V(-15,11,12);
                 q.leftFoot=new V(10,10,2);q.rightFoot=new V(-10,10,2);q.crouch=1;
             }
@@ -106,7 +111,7 @@ namespace CatCursorWin.Paw
                 double fall=Ease.Window(age/3.6,.49,.60,.82,.95);
                 q.pelvis=V.Mix(q.pelvis,new V(0,19,-11),fall);
                 q.shoulders=V.Mix(q.shoulders,new V(0,31,1),fall);
-                q.head=V.Mix(q.head,new V(0,49,7),fall);
+                q.tuck=.42*fall;
                 q.l=V.Mix(q.l,new V(24,27,15),fall);
                 q.r=V.Mix(q.r,new V(-24,26,15),fall);
                 q.leftFoot+=new V(2,4+2*Ease.Osc(age*4),0)*fall;
@@ -117,12 +122,12 @@ namespace CatCursorWin.Paw
             {
                 double lift=Ease.Ramp(p.offset.y,0,23);
                 double gather=Ease.Limit((52-p.head.y)/18)*(1-lift);
-                q.lean=.25*gather+.42*lift;
+                q.lean=.25*gather+.32*lift;
                 q.pelvis.y-=6*gather;
                 q.shoulders.y-=10*gather;
-                q.head.y-=13*gather;
-                q.l=V.Mix(q.l,new V(16,37,26),lift);
-                q.r=V.Mix(q.r,new V(-16,37,26),lift);
+                q.nod+=.055*gather;
+                q.l=V.Mix(q.l,new V(17,24,29),lift);
+                q.r=V.Mix(q.r,new V(-17,24,29),lift);
                 q.leftFoot+=new V(-1,5,-10)*lift;
                 q.rightFoot+=new V(0,8,-13)*lift;
             }
@@ -132,6 +137,7 @@ namespace CatCursorWin.Paw
                 q.l=V.Mix(q.l,new V(27,58,14),stretch);
                 q.r=V.Mix(q.r,new V(-27,58,14),stretch);
                 q.bob+=3*stretch;
+                q.reach=stretch;
                 q.nod=-.18*stretch;
             }
             if(action=="purr360")
@@ -144,39 +150,53 @@ namespace CatCursorWin.Paw
             }
             if(action=="pet")
             {
-                q.head.x+=p.head.x*1.15;
-                q.roll+=p.look.z*.55;
+                q.shoulders.x+=p.head.x*.34;
+                q.roll-=p.look.z*.16;
                 q.l+=new V(1,2,3)*p.hearts;
                 q.r+=new V(-1,2,3)*p.hearts;
             }
             if(action=="wash"||action=="peekBug")
             {
                 double l=Ease.Ramp(p.fl.y,0,34), r=Ease.Ramp(p.fr.y,0,34);
-                q.l=V.Mix(q.l,new V(13+p.fl.x*.22,17+p.fl.y*.65,28),l);
-                q.r=V.Mix(q.r,new V(-13+p.fr.x*.22,17+p.fr.y*.65,28),r);
-                q.head.x+=p.head.x;
-                q.head.y+=.60*(p.head.y-63);
+                // Let the ribcage rise with the hands. The skull never receives
+                // the cat's independent vertical or lateral head translation.
+                if(action=="wash")
+                {
+                    q.washL=l; q.washR=r;
+                    q.shoulders+=new V(.31*p.head.x,-1.4*Math.Max(l,r),.6*l);
+                }
+                else
+                {
+                    q.batL=l; q.batR=r;
+                    double rise=3.4*Math.Max(l,r);
+                    q.shoulders+=new V(.46*p.head.x,rise,0);
+                    q.pelvis.y+=.42*rise;
+                }
             }
             if(action=="earScratch")
             {
                 double f=Ease.Ramp(p.bl.y,4,25);
-                q.head.x+=.68*p.head.x;
-                q.head.y+=.5*(p.head.y-63);
-                q.l=V.Mix(q.l,new V(28,43+p.bl.y*.19,10),f);
-                q.roll=.2*f;
+                // The cat reaches with a hind leg. On a seated biped keep both
+                // feet on the mat and transfer its five taps to the wrist.
+                q.shoulders+=new V(1.25,-.85,.4)*f;
+                q.scratch=f;
+                q.brush=Ease.Ramp(p.bl.y,25.5,34);
+                q.nod-=.12*f;
             }
             if(action=="knead"||action=="startle")
             {
-                q.lean=action=="knead"?.26:-.1;
-                q.l+=new V(-7,p.fl.y*.66,19);
-                q.r+=new V(7,p.fr.y*.66,19);
+                bool knead=action=="knead";
+                q.lean=knead?.28:-.1;
+                double baseHeight=knead?10:23;
+                q.l=new V(11,baseHeight+p.fl.y*.66,24);
+                q.r=new V(-11,baseHeight+p.fr.y*.66,24);
                 q.bob+=(p.head.y-52)*.28;
+                if(knead) q.shoulders.x+=p.chest.x*.50;
             }
             if(action=="idle"||action=="sit"||walking||action=="pet")
             {
                 q.shoulders.y+=.5*Math.Sin(step*3.14);
-                q.head.y+=.67*Math.Sin(step*3.14-.14);
-                q.head.x+=p.hips.x*.55;
+                q.shoulders.x+=p.hips.x*.23;
             }
             if(previousStance!=action)
             {
@@ -196,7 +216,7 @@ namespace CatCursorWin.Paw
                 q.lean+=.56*hitWeight;
                 q.pelvis.y-=3*hitWeight;
                 q.shoulders.y+=1.5*high-8*hitWeight;
-                q.head.y+=3*high-10*hitWeight;
+                q.nod+=.04*hitWeight;
                 for(int i=0;i<2;i++)
                 {
                     if(paw!=3 && i+1!=paw)continue;
@@ -213,12 +233,13 @@ namespace CatCursorWin.Paw
             {
                 double c=q.carry;
                 q.lean+=.32*c;
-                q.pelvis.y-=4*c;q.shoulders.y-=7*c;q.head.y-=11*c;
+                q.pelvis.y-=4*c;q.shoulders.y-=7*c;
                 q.l=V.Mix(q.l,new V(8,p.fl.y+3,28),c);
                 q.r=V.Mix(q.r,new V(-8,p.fr.y+3,28),c);
             }
-            q.nod-=.14*p.call;
-            q.head.y+=3.4*p.call;
+            q.nod-=.095*p.call;
+            q.pelvis.y+=.90*p.call;
+            q.shoulders.y+=2.20*p.call;
             return q;
         }
     }

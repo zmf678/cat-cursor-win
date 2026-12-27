@@ -77,7 +77,13 @@ namespace CatCursorWin
                             g.DrawArc(Pens.White, x-2.9f, 1.8f, 5.8f, 6.7f, time*400%360, 220);
                     }
                 }
-                if (stars > 0.4f || action == CatAction.Meow || action == CatAction.Run)
+                if (state!=null && state.DoroWords!=null)
+                {
+                    float bottom=11+state.DoroMouth*5.7f;
+                    if(state.DoroMouth>.10f)
+                        DoroShape(g,blush,detail,-6,10.8f,-5,bottom,-1,bottom,-1,10.8f);
+                }
+                else if ((stars > 0.4f && (action != CatAction.Meow || state.MeowBubbleTimer>0)) || action == CatAction.Run)
                     DoroShape(g, blush, detail, -6, 10.8f, -5, 16.7f, -1, 16.7f, -1, 10.8f);
                 DoroShape(g, null, ink, -7.7f, 10.1f, -7.9f, 12.6f, -4.8f, 12.6f, -3.7f, 10.1f,
                     -2.7f, 12.6f, 0.3f, 12.4f, 0.6f, 10.1f);
@@ -360,7 +366,7 @@ namespace CatCursorWin
             else if (act == CatAction.LeftClick) { g.TranslateTransform(-4, 1); DrawClickAccents(g, act, u, -1); }
             g.Restore(world);
             if (s.MeowBubbleTimer > 0 || act == CatAction.Meow)
-                DrawMinimalMeowBubble(g, Math.Min(1, s.MeowBubbleTimer*2.5f), s.TotalTime, -34);
+                DrawMinimalMeowBubble(g, Math.Min(1, s.MeowBubbleTimer*3.8f), s.TotalTime, -34, s.DoroWords ?? "Doro!");
         }
     }
 }

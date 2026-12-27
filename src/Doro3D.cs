@@ -7,28 +7,104 @@ namespace CatCursorWin.Paw
     // coordinates are translated only after retargeting, including rolls and flips.
     internal sealed partial class Cat
     {
-        internal const int Doro = 7;
+        internal const int Doro = 7, Phoebe = 8;
+        bool Biped { get { return coat == Doro || coat == Phoebe; } }
         static readonly Axes Upright = new Axes(V.X,new V(0,-1,0),V.Z);
         struct Projected { public float x,y,z; }
         readonly Projected[] meshA=new Projected[DoroMesh.Ring];
         readonly Projected[] meshB=new Projected[DoroMesh.Ring];
         double bodyFold;
+        Axes torso;
+        V neckJoint;
+
+        // The same joint is inside both the upper trunk and the skull. Rotate
+        // about the nape instead of the centre of the face. As the shoulders
+        // fold forward the contact rolls from under the chin toward the occiput.
+        void AttachHead(DoroPose v)
+        {
+            V spine=body.Inverse(chest-hips);
+            double bow=Math.Atan2(spine.z,spine.y);
+            double bend=Math.Atan2(-spine.x,Math.Sqrt(spine.y*spine.y+spine.z*spine.z));
+            torso=body.Turn(0,bow,bend);
+            double tuck=v.tuck;
+            double tilt=Ease.Mix(p.look.z*.73,-.145-.038*v.brush,v.scratch);
+            double nod=p.look.y*.52+v.nod+(coat==Phoebe?.085:0)*v.nap;
+            double heading=(.74-.42*v.nap-.28*v.scratch)*p.look.x;
+            // Keep the eyes near the horizon even as the back becomes horizontal.
+            Axes level=body.Turn(0,.21*bow*(1-tuck),bend);
+            face=level.Turn(Ease.Bound(heading,-.77,.77),Ease.Bound(nod,-.32,.34),
+                Ease.Bound(tilt,-.245,.245));
+            double height=coat==Phoebe?Math.Min(1.9,spine.Length*.125):8.5;
+            neckJoint=chest+torso.up*height;
+            double lift=Ease.Mix(coat==Phoebe?20.4:15.6,8.4,tuck);
+            double forward=Ease.Mix(0,coat==Phoebe?9.4:8.2,tuck);
+            head=neckJoint+face.Project(0,lift,forward);
+        }
+
+        // Hand targets follow the animated head. A separate elbow target keeps
+        // the upper arm outside the cheek, including at intermediate blend weights.
+        void FitGestureArm(DoroPose pose,int i,double side)
+        {
+            double wash=i==0?pose.washL:pose.washR;
+            double scratch=i==0?pose.scratch:0;
+            double bat=i==0?pose.batL:pose.batR;
+            double reach=pose.reach;
+            double total=wash+scratch+bat+reach+pose.nap;
+            if(total<.00001)return;
+            bool phoebe=coat==Phoebe;
+            V target=new V(), elbow=new V();
+            if(pose.nap>0)
+            {
+                V paw=head+face.Project(side*(phoebe?15.9:11.6),-17,phoebe?13:17.8);
+                paw.y=-p.offset.y-3.9;
+                target+=paw*pose.nap;
+                elbow+=(chest+body.Project(side*15.2,-6.5,6.3))*pose.nap;
+            }
+            if(wash>0)
+            {
+                double sweep=Ease.Ramp(p.Foot(i).y,35,59);
+                double y=(phoebe?-17.2:-13.1)+4.7*sweep;
+                double z=(phoebe?15.7:18.6)+3.8*sweep;
+                target+=(head+face.Project(side*(13.1-4.8*sweep),y,z))*wash;
+                elbow+=(chest+torso.Project(side*16,-7.1,12.6))*wash;
+            }
+            if(scratch>0)
+            {
+                double tap=pose.brush;
+                target+=(head+face.Project((phoebe?24.7:23.6)-1.6*tap,
+                    (phoebe?-9.5:-7.3)+2.5*tap,8.4+1.3*tap))*scratch;
+                elbow+=(chest+torso.Project(23.9,-3.7,8.6))*scratch;
+            }
+            if(bat>0)
+            {
+                double high=Ease.Ramp(p.Foot(i).y,25.5,49);
+                target+=(chest+torso.Project(side*(14+9*high),3+14*high,21.4-3*high))*bat;
+                elbow+=(chest+torso.Project(side*(17+5*high),-5+9*high,9.5))*bat;
+            }
+            if(reach>0)
+            {
+                target+=(head+face.Project(side*(phoebe?30.5:29.5),-5.4,10.6))*reach;
+                elbow+=(chest+torso.Project(side*22.5,2.6,7.1))*reach;
+            }
+            double weight=Ease.Limit(total)*(1-pose.carry);
+            paws[i]=V.Mix(paws[i],target/total,weight);
+            knees[i]=V.Mix(knees[i],elbow/total,weight);
+        }
 
         void SolveDoro()
         {
             DoroPose v=p.biped.active?p.biped:DoroPose.Rest();
+            if (coat == Phoebe) FitPhoebe(ref v);
             bodyFold=v.crouch;
             double curl=Ease.Ramp(Math.Abs(p.pitch),.3,.9);
             double pivot=Ease.Mix(17,23,curl);
             body=Upright.Turn(p.yaw,p.pitch+v.lean,p.roll+v.roll);
-            face=body.Turn(.74*p.look.x,.65*p.look.y+v.nod,p.look.z);
             center=Upright.Transform(p.offset+V.Y*(pivot+v.bob));
             center+=body.up*(-pivot);
             hips=center+body.Transform(v.pelvis);
             chest=center+body.Transform(v.shoulders);
-            head=center+body.Transform(v.head);
-            double breath=Ease.Bound(p.scale, .9, 1.1);
-            head+=body.up*((breath-1)*9);
+            chest+=body.up*((Ease.Bound(p.scale,.9,1.1)-1)*5);
+            AttachHead(v);
             // Feet keep their floor contacts while the torso bows to pat or grab.
             Axes stance=Upright.Turn(p.yaw,p.pitch,p.roll+v.roll);
             for (int i=0;i<4;i++)
@@ -37,7 +113,8 @@ namespace CatCursorWin.Paw
                 bool arm=i<2;
                 V part=i==0?v.l:i==1?v.r:i==2?v.leftFoot:v.rightFoot;
                 V root=arm?chest:hips;
-                mounts[i]=root+body.Project((arm?13.6:9.4)*side,arm?-.7:-2.9,0);
+                double breadth = coat == Phoebe ? (arm ? 8.2 : 5.1) : (arm ? 13.6 : 9.4);
+                mounts[i]=root+(arm?torso:body).Project(breadth*side,arm?-.7:-2.9,0);
                 paws[i]=Upright.Transform(p.offset)+stance.Transform(part-V.Y*pivot)+V.Y*(-pivot);
                 if (arm)
                 {
@@ -47,12 +124,13 @@ namespace CatCursorWin.Paw
                         paws[i]=V.Mix(paws[i],mounts[i]+d.Unit(V.X)*36,.26);
                 }
                 knees[i]=V.Mix(mounts[i],paws[i],.53)+body.Project(side*(arm?.68:.05),0,arm?-.68:.6);
+                if(arm) FitGestureArm(v,i,side);
             }
-            double floor=Math.Max(hips.y+12.3,head.y+22.5);
+            double floor=coat==Phoebe ? PhoebeFloor() : Math.Max(hips.y+12.3,head.y+22.5);
             for(int i=0;i<4;i++)floor=Math.Max(floor,paws[i].y+3.6);
             double correction=Math.Max(0,floor+p.offset.y);
             V raise=V.Y*(-correction);
-            hips+=raise;chest+=raise;head+=raise;
+            hips+=raise;chest+=raise;neckJoint+=raise;head+=raise;
             for(int i=0;i<4;i++) { paws[i]+=raise;knees[i]+=raise;mounts[i]+=raise; }
             headSize=1;
         }
@@ -66,7 +144,7 @@ namespace CatCursorWin.Paw
             Oval(V.Mix(hips,chest,.44),body,17.35*wide,14.5,12.55,Trunk);
             Oval(hips,body,17.1*wide,6.3,11.85,Trunk);
             Oval(V.Mix(hips,chest,.86),body,15.45*wide,11.9,11.0,Trunk);
-            Oval(chest+body.up*2,body,13.6,9.3,9.8,Trunk);
+            Oval(chest+torso.up*2,torso,13.6,9.3,9.8,Trunk);
             for(int i=0;i<4;i++)
             {
                 bool arm=i<2;
@@ -169,16 +247,9 @@ namespace CatCursorWin.Paw
                         v.z+=t*(p.earL*1.8+p.tiltTip);
                     }
                     V q=head+face.Transform(v);
-                    b[i].x=(float)((q.x+X0)*samples-.5);
-                    b[i].y=(float)((q.y+Y0)*samples-.5);
-                    b[i].z=(float)q.z;
+                    SetPoint(ref b[i],q);
                 }
-                if (row!=0)
-                    for(int i=0,j=DoroMesh.Ring-1;i<DoroMesh.Ring;j=i++)
-                    {
-                        Triangle(a[j],a[i],b[j],blob.part);
-                        Triangle(b[j],a[i],b[i],blob.part);
-                    }
+                if (row!=0) Stitch(a,b,blob.part);
                 Projected[] tmp=a;a=b;b=tmp;
             }
         }
@@ -234,6 +305,13 @@ namespace CatCursorWin.Paw
                 {
                     V root=mounts[limb-Leg];
                     double dx=(i%w+.5)/samples-X0-root.x,dy=(i/w+.5)/samples-Y0-root.y;
+                    double bend=limb==Leg?p.biped.washL+p.biped.scratch+p.biped.batL:p.biped.washR+p.biped.batR;
+                    if(bend+p.biped.reach>.05)
+                    {
+                        // On a flexed arm the elbow may project behind the line
+                        // from shoulder to palm. Round the seam at the shoulder.
+                        return dx*dx+dy*dy>24;
+                    }
                     V axis=paws[limb-Leg]-root;
                     double t=(dx*axis.x+dy*axis.y)/Math.Max(.1,axis.x*axis.x+axis.y*axis.y);
                     return t>.16;
@@ -250,6 +328,25 @@ namespace CatCursorWin.Paw
             return DoroMesh.Colors[(int)Ease.Bound(y+.5,0,611)*1344+(int)Ease.Bound(x+.5,0,1343)];
         }
 
+        // A single head-local mapping for the entire turn. The dark ink in
+        // the profile drawing is a crease mask, not the bun's base colour.
+        static int BunPigment(double u,double v,double side)
+        {
+            double x=(u-370)/55, y=(v-112)/52, z=(side-754)/54;
+            double across=.54*x+.842*z, facing=.842*x-.54*z;
+            int pink=Blend(0xffbed1,0xf087ad,.43+.33*y-.08*x);
+            double crease=Ease.Ramp(Math.Abs(x+.11-.48*y*y),.073,.017);
+            crease+=Ease.Ramp(Math.Abs(x+.56+.38*y),.069,.017);
+            double front=Ease.Ramp(facing,-.21,.27);
+            if(front>0)
+            {
+                int petal=Sample(755+across*46,115+y*45);
+                double fold=Ease.Ramp((petal>>16)&255,123,68);
+                crease=Ease.Mix(crease,fold,front);
+            }
+            return Blend(pink,0x85445f,crease);
+        }
+
         int DoroPigment(int i,double x,double y,double z,int id,double shade)
         {
             int d=Math.Max(1,(int)Math.Round(.46*samples));
@@ -261,22 +358,7 @@ namespace CatCursorWin.Paw
             double u=255+local.x,v=195-local.y;
             double side=704-local.z;
             if(id==DoroMesh.Skin)return DoroFace(u,v,local.z);
-            if(id==DoroMesh.Flower)
-            {
-                // The flower has rose-coloured side petals and a folded pink back.
-                double vx = (u-370)/54, vy = (v-112)/52, vz = (side-754)/54;
-                double flank=Ease.Ramp(face.side.z,.19,.96);
-                if(face.nose.z + .48*face.side.z < -.03)
-                {
-                    double shape=vx+.1;
-                    if(Math.Abs(shape-.5*vy*vy)<.045 || Math.Abs(shape+.57+vy*.43)<.043)
-                        return RGB(0x974965);
-                    return Blend(0xffc6d7,0xdb7496,.55+.25*vy);
-                }
-                double petal=Ease.Mix(vx,vz,flank);
-                int tone=Sample(755+petal*46,115+vy*45);
-                return Blend(tone,0xffadc8,(1-flank)*.23);
-            }
+            if(id==DoroMesh.Flower)return BunPigment(u,v,side);
             if(id==DoroMesh.Brooch)return side>754?RGB(0xfffcff):RGB(0x997aa6);
             if(id==DoroMesh.Loop||id==DoroMesh.Streamer)
                 return Blend(0xfffcff,0xe5dce9, .15-.45*shade);
@@ -352,9 +434,10 @@ namespace CatCursorWin.Paw
             double lipV=v-7*turn*turn;
             if(lipU>226&&lipU<277&&lipV>249&&lipV<285)
             {
-                if(p.mouth>.32 || p.call>.2)
+                if(p.words==null ? (p.mouth>.32 || p.call>.2) : p.mouth>.13)
                 {
-                    double q=(lipU-251)*(lipU-251)/155+(lipV-270)*(lipV-270)/149;
+                    double opening=p.words==null?1:.27+.73*Ease.Limit(p.mouth);
+                    double q=(lipU-251)*(lipU-251)/155+(lipV-270)*(lipV-270)/(149*opening*opening);
                     if(q<1)return q>.58?RGB(0x3e1b2b):RGB(0xf08398);
                 }
                 int sample=Sample(lipU,lipV);

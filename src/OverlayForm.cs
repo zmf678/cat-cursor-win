@@ -15,7 +15,7 @@ namespace CatCursorWin
         private readonly FrogLaughAudio _laugh = new FrogLaughAudio();
         private LayeredSurface _surface;
         private readonly PawCompanion _paw = new PawCompanion();
-        private readonly ToolStripMenuItem[] _pawItems = new ToolStripMenuItem[8];
+        private readonly ToolStripMenuItem[] _pawItems = new ToolStripMenuItem[PawCompanion.Names.Length - (int)CatCoat.PawBlack];
         private ToolStripMenuItem _pawMenu, _extraActions;
         private readonly Random _random = new Random();
         private bool _suppressClick;
@@ -160,8 +160,8 @@ namespace CatCursorWin
 
             _trayIcon.ShowBalloonTip(
                 2200,
-                "Cat Cursor Win v2.6.1 已启动",
-                "单击托盘图标，选择 Doro 3D、3D 猫咪或经典伙伴。",
+                "Cat Cursor Win v" + typeof(OverlayForm).Assembly.GetName().Version.ToString(3) + " 已启动",
+                "单击托盘图标，选择菲比啾比、Doro 3D、3D 猫咪或经典伙伴。",
                 ToolTipIcon.None);
         }
 
@@ -352,6 +352,7 @@ namespace CatCursorWin
                     _state.OnStage = stage;
                     _state.Update(_state.Action == CatAction.Laugh ? (float)frameElapsed : dt, snap);
                     _laugh.Sync(_state, _catVisible);
+                    if (_state.Coat == CatCoat.Doro) _paw.StepClassicDoro(_state,now,_catVisible);
                     if (!stage)
                     {
                         SizeSurface(CatRenderer.CanvasSize);
@@ -404,7 +405,7 @@ namespace CatCursorWin
 
         private void HandleMeowRequested()
         {
-            if (_state.SoundEnabled && _catVisible && _state.Coat != CatCoat.Frog)
+            if (_state.SoundEnabled && _catVisible && !_state.IsDoro && _state.Coat != CatCoat.Frog)
             {
                 _meow.Play();
             }
@@ -515,7 +516,7 @@ namespace CatCursorWin
             SettingsStore.Save(_state);
             UpdateTrayIcon();
             RefreshMenuChecks();
-            if (_state.Is3D) _paw.Preview(_state.IsDoro3D ? CatAction.Idle : CatAction.Sit);
+            if (_state.Is3D) _paw.Preview(_state.IsBiped ? CatAction.Idle : CatAction.Sit);
             else _state.TriggerDemoAction(coat == CatCoat.Frog ? CatAction.RightClick : CatAction.Meow);
         }
 
@@ -560,6 +561,7 @@ namespace CatCursorWin
             if (!_state.SoundEnabled) { _laugh.Stop(); _paw.StopSound(); }
             else if (_state.Is3D) _paw.Preview(CatAction.Meow);
             else if (_state.Coat == CatCoat.Frog) Demo(CatAction.Laugh);
+            else if (_state.Coat == CatCoat.Doro) Demo(CatAction.DoroHello);
             else _meow.Play();
         }
 
@@ -607,14 +609,34 @@ namespace CatCursorWin
             bool paw = _state.Is3D;
             _pawMenu.Checked = paw;
             _extraActions.Available = paw;
+            _extraActions.DropDownItems[0].Text = _state.IsPhoebe ? "摸头" : "摸头呼噜";
             for (int i = 0; i < _pawItems.Length; i++) _pawItems[i].Checked = i == _state.FurIndex;
             if (paw)
             {
                 _miLeftDemo.Text = "左爪轻拍";
                 _miRightDemo.Text = "右爪轻拍";
                 _miMiddleDemo.Text = "双爪拍击";
-                _miDragDemo.Text = _state.IsDoro3D ? "推橘子" : "抱毛线球";
-                _miSound.Text = "开启互动音效";
+                _miDragDemo.Text = _state.IsPhoebe ? "推雪球" : _state.IsDoro3D ? "推橘子" : "抱毛线球";
+                _miSound.Text = _state.IsPhoebe ? "开启角色语音" : "开启互动音效";
+                if (_state.IsPhoebe)
+                {
+                    _miVoiceDemo.Text = "哇菲比啾比";
+                    _miLeftDemo.Text = "左手轻拍";
+                    _miRightDemo.Text = "右手轻拍";
+                    _miMiddleDemo.Text = "双手拍击 · 菲啾比";
+                }
+            }
+            if (_state.IsDoro)
+            {
+                _miVoiceDemo.Text = "说话 · Doro!";
+                _miSound.Text = "开启角色语音";
+                _miMiddleDemo.Text = _state.IsDoro3D ? "双手欢呼" : "星星跳 · 欢呼";
+                if (_state.IsDoro3D)
+                {
+                    _miLeftDemo.Text = "左手轻拍";
+                    _miRightDemo.Text = "右手轻拍";
+                    _extraActions.DropDownItems[0].Text = "摸头";
+                }
             }
             _miCompanion.Checked = _state.Mode == FollowMode.Companion;
             _miSticky.Checked = _state.Mode == FollowMode.Sticky;

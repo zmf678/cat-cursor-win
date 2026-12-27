@@ -9,7 +9,7 @@ namespace CatCursorWin
     internal sealed partial class PawCompanion : IDisposable
     {
         internal static readonly string[] Names =
-            { "黑猫", "橘猫", "Doro", "奶蛙", "黑猫", "橘猫", "爱心白", "三花", "银虎斑", "狸花", "暹罗", "Doro 3D" };
+            { "黑猫", "橘猫", "Doro", "奶蛙", "黑猫", "橘猫", "爱心白", "三花", "银虎斑", "狸花", "暹罗", "Doro 3D", "菲比啾比" };
         internal static readonly CatAction[] Actions = {
             CatAction.LeftClick, CatAction.RightClick, CatAction.MiddleClick, CatAction.Scroll, CatAction.Drag,
             CatAction.Load, CatAction.ShakeGently, CatAction.ShakeHard, CatAction.Sleep, CatAction.Meow,
@@ -36,6 +36,7 @@ namespace CatCursorWin
             get
             {
                 Posture pose = Animal.pose;
+                ApplySpeech(ref pose);
                 if (_turn >= 0) pose.yaw += Ease.Tau * Ease.Smooth(_turn / 2.90);
                 return pose;
             }
@@ -63,6 +64,9 @@ namespace CatCursorWin
             _reset = true;
             _turn = -1;
             _pending = null;
+            _line = null;
+            _requestedLine = -1;
+            _speakingPet = false;
             _stageLimit = 3;
             _rapid = 0;
             StopSound();
@@ -71,6 +75,14 @@ namespace CatCursorWin
         internal void Preview(CatAction action)
         {
             _turn = action == CatAction.Turn ? 0 : -1;
+            _requestedLine = -1;
+            if ((action >= CatAction.PhoebeWow && action <= CatAction.PhoebeBa) ||
+                (action >= CatAction.DoroHello && action <= CatAction.DoroOrange))
+            {
+                _requestedLine = action >= CatAction.DoroHello ? action - CatAction.DoroHello : action - CatAction.PhoebeWow;
+                _pending = _requestedLine==1 ? "pawBoth" : _requestedLine==2 ? "stretch" : "meow";
+                return;
+            }
             if (action == CatAction.Turn) { _pending = "walk"; return; }
             int i = Array.IndexOf(Actions, action);
             if (i >= 0) { _pending = Commands[i]; return; }
@@ -113,8 +125,10 @@ namespace CatCursorWin
             };
             _pending = null;
             double oldX=Animal.x, oldY=Animal.y;
+            string before = reset ? null : Animal.state;
             Animal.Step(frame);
-            if (reset || !settings.IsDoro3D || Animal.pose.stretch < .02) _fruitRoll=0;
+            bool speak = StepSpeech(settings, before, frame.demo);
+            if (reset || !settings.IsBiped || Animal.pose.stretch < .02) _fruitRoll=0;
             else
             {
                 double travel=((Animal.x-oldX)*Math.Sin(Animal.pose.yaw)
@@ -130,10 +144,11 @@ namespace CatCursorWin
             if (stage)
             {
                 // Reserve room above the head for a leap, stars or a speech bubble.
-                Posture p = Animal.pose;
+                Posture p = RenderPose;
                 double rise = p.offset.y + p.head.y * .93 + 36 + 28 * p.call + 12 * p.hearts;
                 if (Animal.state == "pounce") rise = Math.Max(rise, 134);
                 if (Animal.state == "meow") rise = Math.Max(rise, 128);
+                if (_line != null) rise = Math.Max(rise, 132 + p.offset.y);
                 float target = (float)(195 / Math.Max(75, rise));
                 _stageLimit = (float)Ease.Mix(_stageLimit, target, Ease.Follow(target < _stageLimit ? 22 : 6, dt));
             }
@@ -142,10 +157,18 @@ namespace CatCursorWin
                 StopSound();
                 return;
             }
-            if (_effects == null)
+            EnsureEffects();
+            if (settings.IsBiped)
             {
-                _effects = new Effects(false);
-                _effects.SetVolume(35);
+                if (speak) _effects.Speak(_line);
+                else if (_line == null)
+                {
+                    // Keep non-vocal impact/rolling effects without interrupting a line.
+                    bool roll = settings.IsDoro3D && Animal.state == "roll";
+                    if (settings.IsDoro3D || Animal.hit > 0)
+                        _effects.Step(roll ? "roll" : "idle", time, false, Animal.hit, false);
+                }
+                return;
             }
             _effects.Step(Animal.state, time, settings.FurIndex == 1, Animal.hit, Animal.voice);
         }
@@ -235,10 +258,11 @@ namespace CatCursorWin.Paw
                     g.DrawLine(bone, (float)a.x, (float)a.y, (float)b.x, (float)b.y);
                     g.FillEllipse(joint, (float)b.x - 1.6f, (float)b.y - 1.6f, 3.2f, 3.2f);
                 };
-                link(head, chest);
+                if(Biped) { link(head,neckJoint); link(neckJoint,chest); }
+                else link(head,chest);
                 link(chest, hips);
-                if(coat!=Doro) link(hips, tail[0]);
-                for (int i = 1; i <= (coat == Doro ? 0 : Segments); i++)
+                if(!Biped) link(hips, tail[0]);
+                for (int i = 1; i <= (Biped ? 0 : Segments); i++)
                     g.DrawLine(bone, (float)tail[i-1].x, (float)tail[i-1].y, (float)tail[i].x, (float)tail[i].y);
                 for (int i = 0; i < 4; i++)
                 {

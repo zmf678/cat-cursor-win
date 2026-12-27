@@ -47,19 +47,30 @@ sealed class Effects : IDisposable
                 byte[] pcm;
                 using (var input = new BinaryReader(source))
                     pcm = input.ReadBytes((int)source.Length);
-                if (pcm.Length < 48 || BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
-                    throw new InvalidDataException("Expected PCM16 WAV: " + name);
-                for (int i = 44; i < pcm.Length - 1; i += 2)
-                {
-                    int sample = BitConverter.ToInt16(pcm, i) * level / 100;
-                    pcm[i] = (byte)sample;
-                    pcm[i + 1] = (byte)(sample >> 8);
-                }
-                var player = new SoundPlayer(new MemoryStream(pcm, false));
-                player.Load();
-                players.Add(name, player);
+                LoadPcm(name, pcm, level);
             }
         }
+    }
+    public void Speak(VoiceClip cue)
+    {
+        if (Volume == 0) return;
+        if (!players.ContainsKey(cue.sound)) LoadPcm(cue.sound, (byte[])cue.pcm.Clone(), Volume);
+        Play(cue.sound);
+    }
+
+    void LoadPcm(string name, byte[] pcm, int level)
+    {
+        if (pcm.Length < 48 || BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
+            throw new InvalidDataException("Expected PCM16 WAV: " + name);
+        for (int i = 44; i < pcm.Length - 1; i += 2)
+        {
+            int sample = BitConverter.ToInt16(pcm, i) * level / 100;
+            pcm[i] = (byte)sample;
+            pcm[i + 1] = (byte)(sample >> 8);
+        }
+        var player = new SoundPlayer(new MemoryStream(pcm, false));
+        player.Load();
+        players.Add(name, player);
     }
     void Play(string name)
     {

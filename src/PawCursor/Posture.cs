@@ -71,6 +71,7 @@ internal static class Ease
 internal struct Posture
 {
     internal DoroPose biped;
+    internal string words;
     public V offset, hips, chest, head;
     public double yaw, pitch, roll, pivot, scale, hipTilt, chestTilt;
     public V look; // turn, nod, tilt

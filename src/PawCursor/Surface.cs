@@ -115,7 +115,7 @@ internal sealed partial class Cat
         float inv2xx = 0.5f / xx;
         float fourXX = 4f * xx;
         byte bPart = (byte)part;
-        bool mayFuse = coat != Doro && (part == Trunk || (part >= Leg && part < Tip));
+        bool mayFuse = !Biped && (part == Trunk || (part >= Leg && part < Tip));
 
         fixed (byte* pParts = parts)
         fixed (float* pDepth = depth)
@@ -326,7 +326,7 @@ internal sealed partial class Cat
 
         if (xMin <= xMax && yMin <= yMax)
         {
-            if (coat != Doro) Soften();
+            if (!Biped) Soften();
             Outline(border);
             int pad = radius + softD + 2;
             dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
@@ -338,7 +338,7 @@ internal sealed partial class Cat
             float nz = 2f * k;
             int spanY = yMax - yMin + 1;
             int area = spanY * (xMax - xMin + 1);
-            if (coat != Doro && area >= 9000 && Environment.ProcessorCount >= 4)
+            if (!Biped && area >= 9000 && Environment.ProcessorCount >= 4)
             {
                 int chunks = Math.Min(4, spanY / 12);
                 int step = (spanY + chunks - 1) / chunks;
@@ -462,10 +462,10 @@ internal sealed partial class Cat
                     if (pr[x] == 0) { x++; continue; }
                     int lo = x;
                     while (x <= xMax && pr[x] != 0) x++;
-                    int stroke = coat == Doro ? Math.Min(radius, (int)Math.Round(.82*samples)) : radius;
+                    int stroke = Biped ? Math.Min(radius, (int)Math.Round(.82*samples)) : radius;
                     for (int j = -stroke; j <= stroke; j++)
                     {
-                        int d = coat == Doro ? (int)Math.Round(Math.Sqrt(stroke*stroke - j*j)) : rim[j < 0 ? -j : j];
+                        int d = Biped ? (int)Math.Round(Math.Sqrt(stroke*stroke - j*j)) : rim[j < 0 ? -j : j];
                         int* dst = pPix + row + j * w + lo - d;
                         int* end = pPix + row + j * w + x + d;
                         while (dst < end) *dst++ = color;
@@ -566,9 +566,10 @@ internal sealed partial class Cat
                     float dzx = zr - zl, dzy = zd - zu;
                     float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
                     double shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
-                    if (coat == Doro)
+                    if (Biped)
                     {
-                        *ip = DoroPigment(rowOff+x, qx, qy, zc, id, shade);
+                        *ip = coat == Phoebe ? PhoebePigment(rowOff+x, qx, qy, zc, id, shade)
+                                              : DoroPigment(rowOff+x, qx, qy, zc, id, shade);
                         continue;
                     }
                     int color = Pigment(qx, qy, zc, id, shade);
@@ -594,7 +595,7 @@ internal sealed partial class Cat
     unsafe void Paint(Graphics g)
     {
         if (xMin > xMax || yMin > yMax) return;
-        if (coat != Doro) Soften();
+        if (!Biped) Soften();
         Outline(border);
         int pad = radius + softD + 2;
         dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;

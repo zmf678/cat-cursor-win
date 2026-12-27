@@ -27,7 +27,7 @@ internal sealed partial class Cat : IDisposable
     }
     void Solve()
     {
-        if (coat==Doro) { SolveDoro(); return; }
+        if (Biped) { SolveDoro(); return; }
         squish=Ease.Bound(p.scale,.68,1.32);
         wide=1/Math.Sqrt(squish);
         body=Axes.Camera.Turn(p.yaw,p.pitch,p.roll);
@@ -197,6 +197,7 @@ internal sealed partial class Cat : IDisposable
     }
     void Build()
     {
+        if (coat==Phoebe) { BuildPhoebe(); return; }
         if (coat==Doro) { BuildDoro(); return; }
         for(int i=0;i<=Segments;i++)
             Round(tail[i],4.55-2.72*Math.Pow((double)i/Segments,.9),Tail+i);

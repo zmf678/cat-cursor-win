@@ -115,6 +115,15 @@ $Sources = Get-ChildItem -Path $SrcDir -Filter '*.cs' -File -Recurse | Sort-Obje
 $PawSounds = Get-ChildItem -LiteralPath (Join-Path $Root 'assets\PawCursor') -Filter '*.wav' -File | Sort-Object Name | ForEach-Object {
     "/resource:$($_.FullName),$($_.Name)"
 }
+$PhoebeSounds = 'PhoebeWow.wav','PhoebeChirp.wav','PhoebeBa.wav' | ForEach-Object {
+    $clip = Join-Path $Root "assets\Phoebe\$_"
+    "/resource:$clip,$_"
+}
+$DoroSounds = 'Hello','Reply','Cheer','Orange','Soft' | ForEach-Object {
+    $name = "Doro$_.wav"
+    $clip = Join-Path $Root "assets\Doro\$name"
+    "/resource:$clip,$name"
+}
 $PawLicense = Join-Path $Root 'PawCursor.LICENSE.txt'
 $License = Join-Path $Root 'LICENSE'
 
@@ -135,7 +144,7 @@ $License = Join-Path $Root 'LICENSE'
     /reference:System.Windows.Forms.dll `
     "/resource:$PawLicense,PawCursor.LICENSE.txt" `
     "/resource:$License,CatCursorWin.LICENSE.txt" `
-    @PawSounds `
+    @PawSounds @PhoebeSounds @DoroSounds `
     $Sources
 
 if ($LASTEXITCODE -ne 0) {
@@ -150,7 +159,7 @@ if ($Test) {
             "/resource:$LaughFile,CatCursorWin.FrogLaugh.wav" "/resource:$Views,CatCursorWin.FrogViews.png" "/resource:$DoroViews,CatCursorWin.DoroViews.png" `
             "/resource:$PoseFile,CatCursorWin.FrogPoses.png" "/resource:$FrameFile,CatCursorWin.FrogLaugh.png" `
             "/resource:$PawLicense,PawCursor.LICENSE.txt" "/resource:$License,CatCursorWin.LICENSE.txt" `
-            @PawSounds @Sources (Join-Path $Root 'tests\CompanionTests.cs')
+            @PawSounds @PhoebeSounds @DoroSounds @Sources (Join-Path $Root 'tests\CompanionTests.cs')
         if ($LASTEXITCODE -ne 0) { throw "Test compilation failed" }
         & $testExe $OutExe
         if ($LASTEXITCODE -ne 0) { throw "Regression test failed ($LASTEXITCODE)" }

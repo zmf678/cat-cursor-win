@@ -12,6 +12,12 @@ namespace CatCursorWin
     internal sealed partial class PawCompanion
     {
         internal Cat TestedModel { get { return _model; } }
+        internal Effects UseSilentAudio()
+        {
+            _effects = new Effects(true);
+            _effects.SetVolume(35);
+            return _effects;
+        }
     }
 
     internal static class CompanionTests
@@ -40,8 +46,11 @@ namespace CatCursorWin
                 VerifyMovement();
                 VerifyDoro();
                 VerifyMandarin();
+                VerifyPhoebe();
+                VerifyDoroVoices();
+                using(var model=new Cat(2)) Check(model.CheckBun(),"Doro bun tint or drift");
                 CompareMotion();
-                Console.WriteLine("PASS - " + rendered + " DIB frames, 12 choices, 15 shared gestures, 7 additional actions + turn, 11 cues, 4 DPI scales");
+                Console.WriteLine("PASS - " + rendered + " DIB frames, 13 choices, 15 shared gestures, 7 additional actions + turn, 11 cues and 8 voice clips, 4 DPI scales");
                 return 0;
             }
             catch (Exception e)
@@ -107,6 +116,16 @@ namespace CatCursorWin
             using (var stream = assembly.GetManifestResourceStream("PawCursor.LICENSE.txt"))
             using (var reader = new StreamReader(stream))
                 Check(reader.ReadToEnd().Contains("Copyright (c) 2026 miniongk"), "PawCursor notice");
+            var embeddedVoice = new HashSet<string>();
+            foreach (string resource in assembly.GetManifestResourceNames())
+                if (resource.StartsWith("Phoebe") && resource.EndsWith(".wav")) embeddedVoice.Add(resource);
+            Check(embeddedVoice.SetEquals(new[]{"PhoebeWow.wav","PhoebeChirp.wav","PhoebeBa.wav"}),"Unexpected voice resources");
+            foreach (var name in DoroVoice.Sounds)
+                using(var stream=assembly.GetManifestResourceStream(name+".wav"))
+                    Check(stream!=null && stream.Length>28000,"Doro speech "+name);
+            foreach (var name in PhoebeVoice.Sounds)
+                using (var stream=assembly.GetManifestResourceStream(name+".wav"))
+                    Check(stream!=null && stream.Length>40000, "Missing speech "+name);
             foreach (var name in Effects.Names)
                 using (var stream = assembly.GetManifestResourceStream(name + ".wav"))
                     Check(stream != null && stream.Length > 44, "Audio " + name);
@@ -158,7 +177,7 @@ namespace CatCursorWin
                 foreach (float unit in new float[] { .75f, 1.0f, 1.35f, 2.7f })
                 using (var dib = new LayeredSurface(PawCompanion.CanvasSide(unit), PawCompanion.CanvasSide(unit)))
                 {
-                    for (int id = 0; id < 8; id++)
+                    for (int id = 0; id < PawCompanion.Names.Length - (int)CatCoat.PawBlack; id++)
                     {
                         s.Coat = CatCoat.PawBlack + id;
                         paw.Reset();
@@ -194,12 +213,12 @@ namespace CatCursorWin
                     }
                 }
             }
-            Check(colors.Count == 8, "Coat uniqueness");
+            Check(colors.Count == 9, "Coat uniqueness");
         }
 
         private static void VerifyMovement()
         {
-            foreach (CatCoat coat in new[] { CatCoat.PawWhite, CatCoat.Doro3D })
+            foreach (CatCoat coat in new[] { CatCoat.PawWhite, CatCoat.Doro3D, CatCoat.Phoebe3D })
             using (var paw = new PawCompanion())
             {
                 var s = new CatState { Coat = coat };
@@ -295,7 +314,7 @@ namespace CatCursorWin
                     }
                     Check(index == commands.Length, "Doro buttons");
                     foreach (Button button in form.Controls)
-                        if (button.Visible && (button.Text=="更多动作" || button.Text=="返回互动")) button.PerformClick();
+                        if (button.Visible && (button.Text=="动作和语音" || button.Text=="返回互动")) button.PerformClick();
                 }
                 foreach (Button button in form.Controls)
                     if (button.Visible && button.Text == "转一圈") button.PerformClick();
@@ -329,10 +348,12 @@ namespace CatCursorWin
             int pairs = 0;
             var black = new CatState { Coat = CatCoat.PawBlack, SoundEnabled=false };
             var doro = new CatState { Coat = CatCoat.Doro3D, SoundEnabled=false };
+            var phoebe = new CatState { Coat=CatCoat.Phoebe3D, SoundEnabled=false };
             var area = new Rectangle(-1000, 0, 2400, 1200);
             var actions = new HashSet<string>();
             using (var catModel = new Cat(2))
             using (var doroModel = new Cat(2))
+            using (var phoebeModel = new Cat(2))
             using (var dib = new LayeredSurface(224,224))
             using (var alt = new LayeredSurface(224,224))
             using (var g = Graphics.FromImage(dib.Bitmap))
@@ -340,6 +361,7 @@ namespace CatCursorWin
             foreach (int rate in new[]{30,60,120})
             using (var a = new PawCompanion(36))
             using (var b = new PawCompanion(36))
+            using (var c = new PawCompanion(36))
             {
                 double time = 0, dt = 1.0/rate;
                 Action<MouseSnapshot,bool> frame = delegate(MouseSnapshot input, bool render)
@@ -347,9 +369,14 @@ namespace CatCursorWin
                     time += dt;
                     a.Step(black,input,area,1,time,dt,false,false);
                     b.Step(doro,input,area,1,time,dt,false,false);
+                    c.Step(phoebe,input,area,1,time,dt,false,false);
+                    Check(b.Animal.pose.Equals(c.Animal.pose), "Phoebe motion drift");
+                    if (!doroModel.CheckJoint(b.RenderPose,Cat.Doro,time) ||
+                        !phoebeModel.CheckJoint(c.RenderPose,Cat.Phoebe,time))
+                        throw new InvalidDataException("Detached joint "+b.ActionName+" at "+rate+" fps / "+time);
                     Check(a.ActionName==b.ActionName && a.Animal.hit==b.Animal.hit && a.Animal.voice==b.Animal.voice &&
                         a.Animal.ball==b.Animal.ball && a.Animal.x==b.Animal.x && a.Animal.y==b.Animal.y &&
-                        a.RenderPose.Equals(b.RenderPose), "Motion drift at " + rate + "fps / " + time);
+                        a.Animal.pose.Equals(b.Animal.pose), "Motion drift at " + rate + "fps / " + time);
                     actions.Add(a.ActionName);
                     pairs++;
                     if(!render) return;
@@ -377,13 +404,14 @@ namespace CatCursorWin
                     CatAction.Scratch,CatAction.Butterfly,CatAction.Knead,CatAction.Pet,CatAction.Load,CatAction.LieDown,
                     CatAction.Sleep,CatAction.WakeUp})
                 {
-                    a.Preview(action); b.Preview(action);
+                    a.Preview(action); b.Preview(action); c.Preview(action);
                     int count=action==CatAction.ShakeHard ? 4*rate : action==CatAction.Pounce ? rate : 2*rate;
                     for (int i=0;i<count;i++) frame(snap,i%(rate/3)==0 || (i==rate/8 && CatState.IsClick(action)));
                 }
             }
             foreach(string command in Commands) Check(actions.Contains(command),"Missing action " + command);
-            Console.WriteLine("PASS - identical Doro / Black motion, " + pairs + " frame pairs at 30, 60 and 120 fps");
+            Console.WriteLine("PASS - shared gait and gesture timing, " + (2*pairs) +
+                " Doro/Phoebe neck checks at 30, 60 and 120 fps");
         }
 
         private static void VerifyMandarin()
@@ -427,6 +455,174 @@ namespace CatCursorWin
             Console.WriteLine("PASS - Doro orange and leaf, rolling, release, black yarn, switch back");
         }
 
+        private static void VerifyPhoebe()
+        {
+            double now = 0;
+            var s = new CatState { Coat=CatCoat.Phoebe3D };
+            var snap = new MouseSnapshot { CursorX=159, CursorY=220 };
+            using (var host=new Panel { Size=new Size(1400,1112) })
+            using (var paw=new PawCompanion(74))
+            using (var form=new SettingsPopupForm(s, paw, () => true, () => false, c => s.Coat=c,
+                delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},paw.Preview,delegate{}))
+            using (var dib=new LayeredSurface(224,224))
+            {
+                form.TopMost=false;
+                form.TopLevel=false;
+                host.Controls.Add(form);
+                host.CreateControl();
+                form.Visible=true;
+                var fx=paw.UseSilentAudio();
+                Action tick=delegate {
+                    paw.Step(s,snap,PawCompanion.StageArea,1,now+=1.0/60,1.0/60,true,true);
+                };
+                tick();
+                foreach(Button b in form.Controls)
+                    if(b.Text=="动作和语音") b.PerformClick();
+                int count=0;
+                foreach(Button b in form.Controls)
+                {
+                    if(!b.Visible || !b.AccessibleName.StartsWith("点播")) continue;
+                    foreach(Button other in form.Controls)
+                        if(other.Visible && b!=other)Check(!b.Bounds.IntersectsWith(other.Bounds),"Voice overlap");
+                    fx.Tested.Clear();
+                    b.PerformClick();
+                    var clip=PhoebeVoice.Get(count++);
+                    bool open=false,closed=false;
+                    for(int frame=0;frame<94;frame++)
+                    {
+                        tick();
+                        var pose=paw.RenderPose;
+                        if(frame==8)Check(pose.words==b.Text && pose.words==clip.title,"Voice label");
+                        open|=pose.mouth>.42;
+                        closed|=frame>4 && frame<clip.seconds*60 && pose.mouth<.22;
+                        if(frame%9==3)
+                        {
+                            paw.RenderDesktop(dib,s); Pixels(dib);
+                        }
+                    }
+                    Check(fx.Tested.SetEquals(new[]{clip.sound}) && open && closed &&
+                        paw.RenderPose.words==null,"Playback or mouth "+clip.title);
+                }
+                Check(count==3,"All voice buttons");
+                foreach (var action in new[]{CatAction.Meow,CatAction.MiddleClick,CatAction.Drag})
+                {
+                    paw.Reset();
+                    fx.Tested.Clear();
+                    paw.Preview(action);
+                    for(int frame=0;frame<45;frame++)tick();
+                    int id=action==CatAction.Meow?0:action==CatAction.MiddleClick?1:2;
+                    Check(fx.Tested.SetEquals(new[]{PhoebeVoice.Sounds[id]}),"Gesture voice "+action);
+                    paw.RenderDesktop(dib,s);
+                    if(action==CatAction.Drag)
+                        Check(paw.TestedModel.VisibleSnow && !paw.TestedModel.VisibleLeaf &&
+                            !paw.TestedModel.VisibleYarn && !paw.TestedModel.VisibleOrange,"Snowball");
+                }
+                paw.Reset();
+                fx.Tested.Clear();
+                paw.Preview(CatAction.Pet);
+                for(int frame=0;frame<50;frame++)tick();
+                Check(fx.Tested.Count==0 && paw.RenderPose.words==null && paw.RenderPose.hearts>0,"Silent pet");
+                s.SoundEnabled=false;
+                fx.Tested.Clear();
+                paw.Preview(CatAction.PhoebeWow);
+                for(int frame=0;frame<16;frame++)tick();
+                Check(fx.Tested.Count==0 && paw.RenderPose.words==PhoebeVoice.Titles[0],"Muted captions");
+                paw.Reset();
+                s.Coat=CatCoat.Doro3D;
+                form.RefreshUi();
+                tick();
+                Check(paw.RenderPose.words==null && !paw.Animal.ball,"Voice reset");
+                foreach(Button b in form.Controls)
+                    Check(!b.Visible || !b.AccessibleName.StartsWith("点播") || Array.IndexOf(DoroVoice.Titles,b.Text)>=0,"Voice menu leak");
+            }
+            Console.WriteLine("PASS - Phoebe preview, lip timing, gesture voices, mute, snowball and switching");
+        }
+
+        private static void VerifyDoroVoices()
+        {
+            foreach (var coat in new[]{CatCoat.Doro,CatCoat.Doro3D})
+            using (var paw=new PawCompanion(261))
+            using (var host=new Panel { Size=new Size(1400,1112) })
+            {
+                var s=new CatState { Coat=coat, SoundEnabled=true, OnStage=true };
+                s.InitializeAt(150,221);
+                var fx=paw.UseSilentAudio();
+                int meows=0;
+                s.OnMeowRequested+=delegate {meows++;};
+                double now=0;
+                var mouse=new MouseSnapshot{CursorX=143,CursorY=220};
+                Action tick=delegate {
+                    now+=1.0/60;
+                    if(s.Is3D)paw.Step(s,mouse,PawCompanion.StageArea,1,now,1.0/60,true,true);
+                    else {s.Update(1/60f,mouse);paw.StepClassicDoro(s,now,true);}
+                };
+                Action<CatAction> demo=delegate(CatAction a) {
+                    if(s.Is3D)paw.Preview(a);else s.TriggerDemoAction(a);
+                };
+                Func<string> words=()=>s.Is3D?paw.RenderPose.words:s.DoroWords;
+                Func<double> mouth=()=>s.Is3D?paw.RenderPose.mouth:s.DoroMouth;
+                using (var form=new SettingsPopupForm(s,paw,()=>true,()=>false,c=>s.Coat=c,
+                    delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},delegate{},demo,delegate{}))
+                {
+                    form.TopMost=false;form.TopLevel=false;
+                    host.Controls.Add(form);host.CreateControl();form.Visible=true;
+                    tick();
+                    foreach(Button tile in form.Controls)
+                        if(tile.Visible && tile.Text=="动作和语音")tile.PerformClick();
+                    int count=0;
+                    for(int pass=0;pass<2;pass++)
+                    foreach(Button tile in form.Controls)
+                    {
+                        if(!tile.Visible || !tile.AccessibleName.StartsWith("点播"))continue;
+                        int index=count++%3;
+                        var cue=DoroVoice.Get(index,pass!=0);
+                        Check(tile.Text==cue.title,"Wrong labels "+coat);
+                        fx.Tested.Clear();
+                        tile.PerformClick();
+                        bool open=false,closed=false;
+                        for(int n=0;n<114;n++)
+                        {
+                            tick();
+                            if(n==6)Check(words()==cue.title,"Missing speech "+coat);
+                            open|=mouth()>.38;
+                            closed|=n>1 && n<cue.seconds*60 && mouth()<.2;
+                        }
+                        Check(open && closed && words()==null && fx.Tested.SetEquals(new[]{cue.sound}),
+                            "Voice, mouth or duplicate effect "+coat+" "+cue.sound+" ["+string.Join(",",fx.Tested)+"]");
+                    }
+                    Check(count==6,"All Doro buttons");
+                    foreach(var trigger in new[]{"middle","rapid","volume","orange"})
+                    {
+                        paw.Reset();
+                        fx.Tested.Clear();
+                        if(trigger=="orange" && !s.Is3D)demo(CatAction.DoroOrange);
+                        for(int n=0;n<120;n++)
+                        {
+                            mouse.MiddleClicked=n==0 && trigger=="middle";
+                            mouse.LeftClicked=trigger=="rapid" && n<25 && n%5==0;
+                            mouse.VolumePressed=trigger=="volume" && n==0;
+                            mouse.IsDragging=trigger=="orange" && s.Is3D && n<74;
+                            tick();
+                        }
+                        bool called=trigger=="middle"?fx.Tested.Contains("DoroCheer"):
+                            trigger=="orange"?fx.Tested.Contains("DoroOrange")||fx.Tested.Contains("DoroSoft"):
+                            fx.Tested.Contains("DoroHello")||fx.Tested.Contains("DoroReply");
+                        Check(called && meows==0 && !fx.Tested.Contains("meow"),"Doro trigger "+coat+" "+trigger);
+                    }
+                    s.SoundEnabled=false;
+                    fx.Tested.Clear();
+                    demo(CatAction.DoroCheer);tick();
+                    Check(words()==DoroVoice.Titles[1] && fx.Tested.Count==0,"Muted Doro");
+                    paw.Reset();
+                    s.Coat=CatCoat.PawBlack;form.RefreshUi();tick();
+                    Check(paw.RenderPose.words==null,"Doro caption after switch");
+                    foreach(Button b in form.Controls)
+                        Check(!b.Visible||!b.AccessibleName.StartsWith("点播"),"Doro menu after switch");
+                }
+            }
+            Console.WriteLine("PASS - both Doros, 5 recordings, gesture cues, muting, captions and switching");
+        }
+
         private static void VerifyPanel()
         {
             var s = new CatState();
@@ -460,7 +656,7 @@ namespace CatCursorWin
                     }
                     Check(form.ClientSize == expected, "Panel size " + form.ClientSize +
                         " at " + scale + "x, expected " + expected);
-                    foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })
+                    foreach (CatCoat coat in new[] { CatCoat.Doro3D, CatCoat.Phoebe3D, CatCoat.Doro, CatCoat.Black, CatCoat.Frog, CatCoat.PawCalico })
                     {
                         s.Coat = coat;
                         form.RefreshUi();
@@ -472,8 +668,8 @@ namespace CatCursorWin
                             foreach (Control b in form.Controls)
                                 if (b.Visible && tile != b) Check(!b.Bounds.IntersectsWith(tile.Bounds), "Overlap " + tile.Text);
                             if (tile.AccessibleName.StartsWith("试玩")) actions++;
-                            if (tile.Text=="推橘子" || tile.Text=="毛线球")
-                                Check(tile.Text==(s.IsDoro3D ? "推橘子" : "毛线球"), "Stale drag label");
+                            if (tile.Text=="推橘子" || tile.Text=="毛线球" || tile.Text=="推雪球")
+                                Check(tile.Text==(s.IsPhoebe ? "推雪球" : s.IsDoro3D ? "推橘子" : "毛线球"), "Stale drag label");
                         }
                         Check(actions == (s.Is3D ? 15 : 10), "Action count");
                         using (var image = new Bitmap(form.Width,form.Height))
@@ -492,18 +688,107 @@ namespace CatCursorWin.Paw
     {
         internal bool VisibleProp { get { return yarnRadius>0; } }
         internal bool VisibleLeaf { get { return Array.IndexOf(parts,(byte)FruitLeaf)>=0; } }
-        internal bool VisibleOrange { get { return CountToyPixels(true)>20; } }
-        internal bool VisibleYarn { get { return CountToyPixels(false)>20; } }
-        private int CountToyPixels(bool orange)
+        internal bool VisibleOrange { get { return CountToyPixels(Doro)>20; } }
+        internal bool VisibleYarn { get { return CountToyPixels(0)>20; } }
+        internal bool VisibleSnow { get { return CountToyPixels(Phoebe)>20; } }
+        private int CountToyPixels(int toy)
         {
             int count=0;
             for(int i=0;i<parts.Length;i++)
             {
                 if (parts[i]!=Yarn)continue;
                 int r=pixels[i]>>16&255,g=pixels[i]>>8&255,b=pixels[i]&255;
-                if (orange ? r>190 && g>60 && g>b+30 : r>160 && b>g+30) count++;
+                if(toy==Doro && r>190 && g>60 && g>b+30) count++;
+                if(toy==0 && r>160 && r>g+30 && b>g+30) count++;
+                if(toy==Phoebe && b>222 && g>182 && g>r+5 && b>g+5) count++;
             }
             return count;
+        }
+
+        // Intersect a horizontal plane with a closed ring mesh. Count ray
+        // crossings in XZ; hair or an arm in front cannot conceal a gap here.
+        static bool ContainsJoint(DoroMesh.Solid part,V point)
+        {
+            const int ring=DoroMesh.Ring;
+            for(int row=1;row<part.rows;row++)
+            {
+                int lo=(row-1)*ring, hi=row*ring;
+                double top=part.points[lo].y, bottom=part.points[hi].y;
+                if(point.y>top || point.y<bottom || top<=bottom)continue;
+                double t=(top-point.y)/(top-bottom);
+                bool inside=false;
+                V prev=V.Mix(part.points[hi-1],part.points[hi+ring-1],t);
+                for(int i=0;i<ring;i++)
+                {
+                    V next=V.Mix(part.points[lo+i],part.points[hi+i],t);
+                    if((prev.z>point.z)!=(next.z>point.z) &&
+                        point.x<prev.x+(next.x-prev.x)*(point.z-prev.z)/(next.z-prev.z))
+                        inside=!inside;
+                    prev=next;
+                }
+                return inside;
+            }
+            return false;
+        }
+
+        internal bool CheckJoint(Posture pose,int type,double time)
+        {
+            p=pose; coat=type; beat=time;
+            SolveDoro();
+            var skin=coat==Doro ? DoroMesh.Parts[0] : PhoebeMesh.Parts[0];
+            V local=face.Inverse(neckJoint-head);
+            if(!ContainsJoint(skin,local) || Math.Abs(local.x)>.01)return false;
+            V root=torso.Inverse(neckJoint-chest);
+            if(coat==Doro)
+            {
+                if((root-V.Y*2).Length>9.3)return false;
+            }
+            else
+            {
+                double t=(neckJoint-chest).Dot(hips-chest)/(hips-chest).Squared;
+                root.y=(184-326-98*t)*PhoebeMesh.Unit;
+                var coatMesh=Array.Find(PhoebeMesh.Parts,part => part.part==PhoebeMesh.Coat);
+                if(!ContainsJoint(coatMesh,root))return false;
+            }
+            if(p.biped.scratch>.95 && p.biped.carry<.01)
+            {
+                V hand=face.Inverse(paws[0]-head);
+                if(hand.x<19 || hand.x>28 || hand.y>0 || hand.y<-14)return false;
+            }
+            return true;
+        }
+
+        internal bool CheckBun()
+        {
+            // Transform the same points on the actual bun into camera space.
+            // Neither yaw nor the hair/ear animation may repaint the surface.
+            coat=Doro;
+            var bun=Array.Find(DoroMesh.Parts,b=>b.part==DoroMesh.Flower);
+            if(bun.bone!=4)return false;
+            var initial=new int[bun.points.Length];
+            int pink=0;
+            for(int n=0;n<72;n++)
+            {
+                p=Posture.Stand();
+                p.yaw=Ease.Tau*n/72;
+                p.look=new V(.24*Math.Sin(n),.21*Math.Cos(n),.14*Math.Sin(n*.7));
+                p.tiltTip=Math.Sin(n*.4);p.earL=Math.Cos(n*.6);
+                SolveDoro();
+                for(int k=0;k<bun.points.Length;k++)
+                {
+                    V xyz=head+face.Transform(bun.points[k]);
+                    int c=DoroPigment(w*40+60,xyz.x,xyz.y,xyz.z,DoroMesh.Flower,0);
+                    if(n==0)
+                    {
+                        initial[k]=c;
+                        int r=(c>>16)&255,g=(c>>8)&255;
+                        if(r<125 || r<=g)return false;
+                        if(r>206) pink++;
+                    }
+                    else if(Math.Abs(((c>>16)&255)-((initial[k]>>16)&255))>1)return false;
+                }
+            }
+            return pink>initial.Length*.60;
         }
 
         internal bool BipedReady(string state)
@@ -516,7 +801,7 @@ namespace CatCursorWin.Paw
                 if (paws[i].y>0.01) return false;
             }
             if(state=="idle" && p.biped.crouch<.01 && Math.Abs(p.roll)<.001 && Math.Abs(p.pitch)<.001 &&
-                Math.Abs(p.biped.bob)<.001 && p.offset.Squared<.001 && p.biped.carry<.01 && p.biped.head.y>58.9)
+                Math.Abs(p.biped.bob)<.001 && p.offset.Squared<.001 && p.biped.carry<.01 && p.biped.shoulders.y>34.8)
             {
                 if(paws[2].y < -7 || paws[3].y < -7 || chest.y>=hips.y) return false;
             }

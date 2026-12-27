@@ -38,13 +38,6 @@ internal sealed partial class Cat
                         V.Mix(group.points[a+DoroMesh.Ring],group.points[b+DoroMesh.Ring],u-c),v-r0);
                     V pos=head+face.Transform(pt);
                     int color=DoroPigment(w*40+60,pos.x,pos.y,pos.z,group.part,0);
-                    if(group.part==DoroMesh.Flower)
-                    {
-                        double angle=Math.Atan2(pt.x/DoroMesh.Unit-116,pt.z/DoroMesh.Unit+50);
-                        double tex=Math.Sin(angle-.86);
-                        double vy=(83-pt.y/DoroMesh.Unit)/52;
-                        color=Math.Cos(angle-.86)>-.26?Sample(755+tex*41,115+vy*40):RGB(0xf4a6bc);
-                    }
                     argb[(y0+row)*Width+x0+col]=color;
                 }
             }
